@@ -6,6 +6,11 @@ import { afterEach, describe, expect, it } from "vitest";
 import { FixtureStore } from "../src/core/store.js";
 
 const cliPath = path.resolve(process.cwd(), "dist/cli.js");
+const pkgVersion = (
+  JSON.parse(fs.readFileSync(path.resolve(process.cwd(), "package.json"), "utf-8")) as {
+    version: string;
+  }
+).version;
 const tempDirs: string[] = [];
 
 afterEach(() => {
@@ -22,12 +27,12 @@ describe("Mock & Replay Harness CLI", () => {
     const versionOut = execFileSync(process.execPath, [cliPath, "--version"], {
       encoding: "utf-8"
     });
-    expect(versionOut.trim()).toBe("Mock & Replay Harness v1.0.0");
+    expect(versionOut.trim()).toBe(`Mock & Replay Harness v${pkgVersion}`);
 
     const helpOut = execFileSync(process.execPath, [cliPath, "--help"], {
       encoding: "utf-8"
     });
-    expect(helpOut).toContain("Mock & Replay Harness v1.0.0");
+    expect(helpOut).toContain(`Mock & Replay Harness v${pkgVersion}`);
     expect(helpOut).toContain("inspect");
     expect(helpOut).toContain("validate");
   });

@@ -1,10 +1,16 @@
 #!/usr/bin/env node
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { FixtureStore } from "./core/store.js";
 
 const DEFAULT_FIXTURE_FILE = "fixtures/mock-replay-session.json";
-const VERSION = "1.0.0";
+const PACKAGE_JSON_PATH = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "../package.json"
+);
+const VERSION = (JSON.parse(fs.readFileSync(PACKAGE_JSON_PATH, "utf-8")) as { version: string })
+  .version;
 
 function printHelp(): void {
   console.log(`
