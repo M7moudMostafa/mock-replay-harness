@@ -1,6 +1,6 @@
 {
   "name": "mock-replay-harness",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Mock & Replay Harness — automatically record and replay real HTTP/REST requests and responses for offline frontend development.",
   "type": "module",
   "main": "./dist/index.js",
