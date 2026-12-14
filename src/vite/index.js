@@ -1,9 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import type { Plugin, ResolvedConfig, ViteDevServer } from "vite";
 import { FixtureStore } from "../core/store.js";
-import type { FixtureEntry, HarnessMode } from "../core/types.js";
 
 const VIRTUAL_CLIENT_ID = "virtual:mock-replay-harness/client";
 const RESOLVED_VIRTUAL_CLIENT_ID = "\0virtual:mock-replay-harness/client";
@@ -19,96 +17,23 @@ const DEFAULT_VITE_EXCLUDES = [
   "/node_modules"
 ];
 
-export interface MockReplayVitePluginOptions {
-  /**
-   * Execution mode: "record" | "replay" | "auto" | "passthrough" | "strict".
-   * Can also be set via MOCK_REPLAY_MODE or VITE_MOCK_REPLAY_MODE environment variables.
-   * Defaults to "replay".
-   */
-  mode?: HarnessMode;
-  /**
-   * Path to the local JSON fixture file (relative to Vite root or absolute).
-   * Defaults to "fixtures/mock-replay-session.json".
-   */
-  fixtureFile?: string;
-  /**
-   * Base endpoint prefix mounted on the Vite dev server for recording/inspecting fixtures.
-   * Defaults to "/__mock_replay".
-   */
-  endpoint?: string;
-  /**
-   * Optional list of URL prefixes/substrings to intercept (e.g. ["/api"]).
-   */
-  include?: string[];
-  /**
-   * Additional URL prefixes/substrings to exclude from interception.
-   */
-  exclude?: string[];
-  /**
-   * JSON body fields to ignore when computing deterministic request signatures.
-   */
-  ignoreFields?: string[];
-  /**
-   * Query parameters to ignore when computing deterministic request signatures.
-   */
-  ignoreQueryParams?: string[];
-  /**
-   * Request header names to include in deterministic request matching.
-   */
-  matchHeaders?: string[];
-  /**
-   * Keys to redact in recorded request/response headers and bodies.
-   */
-  redactKeys?: string[];
-  /**
-   * Optional artificial delay (in ms) when serving replayed responses.
-   */
-  replayDelayMs?: number;
-  /**
-   * Automatically install Fetch and XHR interceptors on page load.
-   * Defaults to true.
-   */
-  autoInstall?: boolean;
-  /**
-   * Whether to intercept window.fetch. Defaults to true.
-   */
-  interceptFetch?: boolean;
-  /**
-   * Whether to intercept window.XMLHttpRequest. Defaults to true.
-   */
-  interceptXHR?: boolean;
-  /**
-   * Enable or disable the plugin completely. Defaults to true.
-   */
-  enabled?: boolean;
-}
-
-function escapeJsonForHtmlScript(value: unknown): string {
+function escapeJsonForHtmlScript(value) {
   return JSON.stringify(value).replace(/<\//g, "<\\/");
 }
 
-function resolveMode(optionMode?: HarnessMode): HarnessMode {
-  const envMode = (process.env.MOCK_REPLAY_MODE ||
-    process.env.VITE_MOCK_REPLAY_MODE) as HarnessMode | undefined;
+function resolveMode(optionMode) {
+  const envMode = process.env.MOCK_REPLAY_MODE || process.env.VITE_MOCK_REPLAY_MODE;
   const candidate = optionMode ?? envMode ?? "replay";
-  const validModes: HarnessMode[] = ["record", "replay", "auto", "passthrough", "strict"];
+  const validModes = ["record", "replay", "auto", "passthrough", "strict"];
   return validModes.includes(candidate) ? candidate : "replay";
 }
 
-function resolveBrowserEntryPath(): string {
+function resolveBrowserEntryPath() {
   const currentDir = path.dirname(fileURLToPath(import.meta.url));
-  const jsCandidate = path.resolve(currentDir, "../browser/index.js");
-  if (fs.existsSync(jsCandidate)) {
-    return jsCandidate;
-  }
-  const tsCandidate = path.resolve(currentDir, "../browser/index.ts");
-  if (fs.existsSync(tsCandidate)) {
-    return tsCandidate;
-  }
-  return jsCandidate;
+  return path.resolve(currentDir, "../browser/index.js");
 }
 
-export function mockReplayVitePlugin(options: MockReplayVitePluginOptions = {}): Plugin {
+export function mockReplayVitePlugin(options = {}) {
   const enabled = options.enabled ?? true;
   const mode = resolveMode(options.mode);
   const fixtureFile = options.fixtureFile ?? "fixtures/mock-replay-session.json";
@@ -121,7 +46,7 @@ export function mockReplayVitePlugin(options: MockReplayVitePluginOptions = {}):
     new Set([endpoint, ...DEFAULT_VITE_EXCLUDES, ...(options.exclude ?? [])])
   );
 
-  let store: FixtureStore;
+  let store;
   let resolvedFixturePath = path.resolve(process.cwd(), fixtureFile);
 
   const clientConfig = {
@@ -142,19 +67,19 @@ export function mockReplayVitePlugin(options: MockReplayVitePluginOptions = {}):
     name: "vite-plugin-mock-replay-harness",
     apply: "serve",
 
-    configResolved(config: ResolvedConfig) {
+    configResolved(config) {
       resolvedFixturePath = path.resolve(config.root, fixtureFile);
       store = new FixtureStore(resolvedFixturePath);
 
       if (enabled) {
-        const packageDistDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-        if (!config.server.fs.allow.includes(packageDistDir)) {
-          config.server.fs.allow.push(packageDistDir);
+        const packageSrcDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+        if (!config.server.fs.allow.includes(packageSrcDir)) {
+          config.server.fs.allow.push(packageSrcDir);
         }
       }
     },
 
-    resolveId(id: string) {
+    resolveId(id) {
       if (!enabled) return null;
       if (id === VIRTUAL_CLIENT_ID) {
         return RESOLVED_VIRTUAL_CLIENT_ID;
@@ -165,7 +90,7 @@ export function mockReplayVitePlugin(options: MockReplayVitePluginOptions = {}):
       return null;
     },
 
-    load(id: string) {
+    load(id) {
       if (!enabled || id !== RESOLVED_VIRTUAL_CLIENT_ID) {
         return null;
       }
@@ -207,7 +132,7 @@ if (!window.__MOCK_REPLAY_HARNESS__) {
 `;
     },
 
-    configureServer(server: ViteDevServer) {
+    configureServer(server) {
       if (!enabled) return;
 
       if (!store) {
@@ -218,17 +143,19 @@ if (!window.__MOCK_REPLAY_HARNESS__) {
         if (req.method !== "POST") return next();
 
         let body = "";
-        req.on("data", (chunk: Buffer | string) => {
+        req.on("data", (chunk) => {
           body += chunk.toString();
         });
 
         req.on("end", () => {
           try {
-            const entry = JSON.parse(body) as FixtureEntry;
+            const entry = JSON.parse(body);
             if (!entry || typeof entry.signature !== "string") {
               res.statusCode = 400;
               res.setHeader("Content-Type", "application/json");
-              res.end(JSON.stringify({ ok: false, error: "Invalid fixture entry: missing signature." }));
+              res.end(
+                JSON.stringify({ ok: false, error: "Invalid fixture entry: missing signature." })
+              );
               return;
             }
             store.save(entry);
@@ -301,12 +228,7 @@ if (!window.__MOCK_REPLAY_HARNESS__) {
         store.reload();
       }
 
-      const tags: Array<{
-        tag: string;
-        attrs?: Record<string, string | boolean>;
-        children?: string;
-        injectTo?: "head" | "body" | "head-prepend" | "body-prepend";
-      }> = [
+      const tags = [
         {
           tag: "script",
           injectTo: "head-prepend",

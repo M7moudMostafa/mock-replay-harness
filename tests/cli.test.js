@@ -5,13 +5,11 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { FixtureStore } from "../src/core/store.js";
 
-const cliPath = path.resolve(process.cwd(), "dist/cli.js");
-const pkgVersion = (
-  JSON.parse(fs.readFileSync(path.resolve(process.cwd(), "package.json"), "utf-8")) as {
-    version: string;
-  }
+const cliPath = path.resolve(process.cwd(), "src/cli.js");
+const pkgVersion = JSON.parse(
+  fs.readFileSync(path.resolve(process.cwd(), "package.json"), "utf-8")
 ).version;
-const tempDirs: string[] = [];
+const tempDirs = [];
 
 afterEach(() => {
   while (tempDirs.length > 0) {

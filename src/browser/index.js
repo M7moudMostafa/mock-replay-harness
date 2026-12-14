@@ -1,32 +1,13 @@
 import { MockReplayEngine } from "../core/engine.js";
-import type {
-  FixtureEntry,
-  FixtureFileSchema,
-  HarnessMode,
-  HarnessOptions,
-  HarnessStats
-} from "../core/types.js";
 import { installFetchHarness } from "./fetch.js";
 import { installXHRHarness } from "./xhr.js";
-
-export interface HarnessController {
-  readonly engine: MockReplayEngine;
-  uninstall(): void;
-  getMode(): HarnessMode;
-  setMode(mode: HarnessMode): void;
-  getFixtures(): FixtureEntry[];
-  loadFixtures(fixtures: FixtureEntry[] | FixtureFileSchema): void;
-  clearFixtures(): void;
-  getStats(): HarnessStats;
-  resetStats(): void;
-}
 
 /**
  * Installs Mock & Replay Harness interceptors for both Fetch and XMLHttpRequest.
  */
-export function installHarness(options: HarnessOptions = {}): HarnessController {
+export function installHarness(options = {}) {
   const engine = new MockReplayEngine(options);
-  const cleanups: Array<() => void> = [];
+  const cleanups = [];
 
   const shouldInstallFetch = options.interceptFetch ?? true;
   const shouldInstallXHR = options.interceptXHR ?? true;
@@ -37,10 +18,7 @@ export function installHarness(options: HarnessOptions = {}): HarnessController 
     cleanups.push(installFetchHarness(engine));
   }
 
-  if (
-    shouldInstallXHR &&
-    typeof (target as { XMLHttpRequest?: unknown }).XMLHttpRequest === "function"
-  ) {
+  if (shouldInstallXHR && typeof target.XMLHttpRequest === "function") {
     cleanups.push(installXHRHarness(engine));
   }
 
@@ -48,7 +26,7 @@ export function installHarness(options: HarnessOptions = {}): HarnessController 
 
   return {
     engine,
-    uninstall(): void {
+    uninstall() {
       if (uninstalled) return;
       uninstalled = true;
       for (const fn of cleanups) {
@@ -56,7 +34,7 @@ export function installHarness(options: HarnessOptions = {}): HarnessController 
       }
     },
     getMode: () => engine.getMode(),
-    setMode: (mode: HarnessMode) => engine.setMode(mode),
+    setMode: (mode) => engine.setMode(mode),
     getFixtures: () => engine.getFixtures(),
     loadFixtures: (fixtures) => engine.loadFixtures(fixtures),
     clearFixtures: () => engine.clearFixtures(),
@@ -78,16 +56,3 @@ export {
   scrubObject
 } from "../core/scrubber.js";
 export { MockReplayMissError } from "../core/types.js";
-export type {
-  CustomMatchFn,
-  FixtureEntry,
-  FixtureFileSchema,
-  HarnessMode,
-  HarnessOptions,
-  HarnessStats,
-  MatchOptions,
-  MatchRequestInput,
-  RecordedRequest,
-  RecordedResponse,
-  UrlPattern
-} from "../core/types.js";

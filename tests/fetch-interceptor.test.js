@@ -4,7 +4,6 @@ import {
   REDACTED_PLACEHOLDER,
   installFetchHarness
 } from "../src/browser/index.js";
-import type { FixtureEntry } from "../src/core/types.js";
 
 const originalGlobalFetch = globalThis.fetch;
 
@@ -15,7 +14,7 @@ afterEach(() => {
 
 describe("Fetch Interceptor", () => {
   it("records real fetch requests and scrubs sensitive fields", async () => {
-    const recorded: FixtureEntry[] = [];
+    const recorded = [];
     const backendSpy = vi.fn(async () => {
       return new Response(
         JSON.stringify({ id: 42, name: "Widget", apiKey: "secret-key-999" }),
@@ -27,7 +26,7 @@ describe("Fetch Interceptor", () => {
       );
     });
 
-    globalThis.fetch = backendSpy as unknown as typeof fetch;
+    globalThis.fetch = backendSpy;
 
     const uninstall = installFetchHarness({
       mode: "record",
@@ -52,14 +51,14 @@ describe("Fetch Interceptor", () => {
 
       expect(recorded).toHaveLength(1);
       expect(recorded[0].request.headers.authorization).toBe(REDACTED_PLACEHOLDER);
-      expect((recorded[0].response.body as { apiKey: string }).apiKey).toBe(REDACTED_PLACEHOLDER);
+      expect(recorded[0].response.body.apiKey).toBe(REDACTED_PLACEHOLDER);
     } finally {
       uninstall();
     }
   });
 
   it("replays recorded responses in replay mode with ZERO real backend requests", async () => {
-    const recorded: FixtureEntry[] = [];
+    const recorded = [];
     const liveBackendSpy = vi.fn(async () => {
       return new Response(JSON.stringify({ users: ["Alice", "Bob"] }), {
         status: 200,
@@ -67,9 +66,8 @@ describe("Fetch Interceptor", () => {
       });
     });
 
-    globalThis.fetch = liveBackendSpy as unknown as typeof fetch;
+    globalThis.fetch = liveBackendSpy;
 
-    // 1. Record phase
     const uninstallRecord = installFetchHarness({
       mode: "record",
       onRecord: (entry) => {
@@ -81,11 +79,10 @@ describe("Fetch Interceptor", () => {
     uninstallRecord();
     expect(liveBackendSpy).toHaveBeenCalledTimes(1);
 
-    // 2. Replay phase (backend disconnected / spy reset)
     const offlineBackendSpy = vi.fn(async () => {
       throw new Error("Backend is offline — this must NEVER be called in replay mode!");
     });
-    globalThis.fetch = offlineBackendSpy as unknown as typeof fetch;
+    globalThis.fetch = offlineBackendSpy;
 
     const uninstallReplay = installFetchHarness({
       mode: "replay",
@@ -93,13 +90,10 @@ describe("Fetch Interceptor", () => {
     });
 
     try {
-      // Notice reordered query parameters + extra ignored timestamp param
       const res = await fetch("http://localhost:3000/api/users?active=true&role=admin&_t=999");
       expect(res.status).toBe(200);
       expect(res.headers.get("x-mock-replay-harness")).toBe("hit");
       expect(await res.json()).toEqual({ users: ["Alice", "Bob"] });
-
-      // Critical assertion: zero real network requests made
       expect(offlineBackendSpy).toHaveBeenCalledTimes(0);
     } finally {
       uninstallReplay();
@@ -110,7 +104,7 @@ describe("Fetch Interceptor", () => {
     const offlineBackendSpy = vi.fn(async () => {
       return new Response("should not happen");
     });
-    globalThis.fetch = offlineBackendSpy as unknown as typeof fetch;
+    globalThis.fetch = offlineBackendSpy;
 
     const uninstall = installFetchHarness({
       mode: "replay",
@@ -128,8 +122,8 @@ describe("Fetch Interceptor", () => {
   });
 
   it("handles 204 No Content and plain text responses cleanly", async () => {
-    const recorded: FixtureEntry[] = [];
-    const backendSpy = vi.fn(async (input: RequestInfo | URL) => {
+    const recorded = [];
+    const backendSpy = vi.fn(async (input) => {
       const url = String(input);
       if (url.includes("/delete")) {
         return new Response(null, { status: 204, statusText: "No Content" });
@@ -140,7 +134,7 @@ describe("Fetch Interceptor", () => {
       });
     });
 
-    globalThis.fetch = backendSpy as unknown as typeof fetch;
+    globalThis.fetch = backendSpy;
 
     const uninstallRecord = installFetchHarness({
       mode: "record",
@@ -154,7 +148,7 @@ describe("Fetch Interceptor", () => {
     uninstallRecord();
 
     const offlineSpy = vi.fn();
-    globalThis.fetch = offlineSpy as unknown as typeof fetch;
+    globalThis.fetch = offlineSpy;
 
     const uninstallReplay = installFetchHarness({
       mode: "replay",
@@ -183,7 +177,7 @@ describe("Fetch Interceptor", () => {
       });
     });
 
-    globalThis.fetch = backendSpy as unknown as typeof fetch;
+    globalThis.fetch = backendSpy;
 
     const uninstall = installFetchHarness({
       mode: "auto",
@@ -191,12 +185,10 @@ describe("Fetch Interceptor", () => {
     });
 
     try {
-      // Excluded URL always passes through
       await fetch("http://localhost:3000/__internal/health");
       await fetch("http://localhost:3000/__internal/health");
       expect(backendSpy).toHaveBeenCalledTimes(2);
 
-      // Included URL: first call records (miss), second call replays (hit)
       const first = await fetch("http://localhost:3000/api/data");
       expect(first.headers.get("x-mock-replay-harness")).toBeNull();
       expect(backendSpy).toHaveBeenCalledTimes(3);

@@ -1,21 +1,17 @@
 import fs from "node:fs";
 import path from "node:path";
-import type { FixtureEntry, FixtureFileSchema } from "./types.js";
 
 export class FixtureStore {
-  public readonly filePath: string;
-  private _entries: FixtureEntry[];
-
-  constructor(filePath: string) {
+  constructor(filePath) {
     this.filePath = path.resolve(filePath);
     this._entries = this.loadFromDisk();
   }
 
-  get entries(): FixtureEntry[] {
+  get entries() {
     return this._entries;
   }
 
-  private loadFromDisk(): FixtureEntry[] {
+  loadFromDisk() {
     if (!fs.existsSync(this.filePath)) {
       return [];
     }
@@ -24,7 +20,7 @@ export class FixtureStore {
       return [];
     }
 
-    const parsed = JSON.parse(raw) as FixtureEntry[] | FixtureFileSchema;
+    const parsed = JSON.parse(raw);
     if (Array.isArray(parsed)) {
       return parsed;
     }
@@ -37,20 +33,20 @@ export class FixtureStore {
     );
   }
 
-  reload(): FixtureEntry[] {
+  reload() {
     this._entries = this.loadFromDisk();
     return this._entries;
   }
 
-  find(signature: string): FixtureEntry | null {
+  find(signature) {
     return this._entries.find((item) => item.signature === signature) ?? null;
   }
 
-  count(): number {
+  count() {
     return this._entries.length;
   }
 
-  save(entry: FixtureEntry): void {
+  save(entry) {
     const existingIndex = this._entries.findIndex((item) => item.signature === entry.signature);
     if (existingIndex >= 0) {
       this._entries[existingIndex] = entry;
@@ -61,7 +57,7 @@ export class FixtureStore {
     this.persist();
   }
 
-  remove(signature: string): boolean {
+  remove(signature) {
     const index = this._entries.findIndex((item) => item.signature === signature);
     if (index < 0) return false;
 
@@ -70,12 +66,12 @@ export class FixtureStore {
     return true;
   }
 
-  clear(): void {
+  clear() {
     this._entries = [];
     this.persist();
   }
 
-  toSchema(): FixtureFileSchema {
+  toSchema() {
     return {
       schemaVersion: 1,
       updatedAt: new Date().toISOString(),
@@ -83,7 +79,7 @@ export class FixtureStore {
     };
   }
 
-  private persist(): void {
+  persist() {
     const dir = path.dirname(this.filePath);
     fs.mkdirSync(dir, { recursive: true });
 

@@ -1,13 +1,8 @@
 import { MockReplayEngine } from "../core/engine.js";
-import {
-  MockReplayMissError,
-  type FixtureEntry,
-  type HarnessOptions,
-  type MatchRequestInput
-} from "../core/types.js";
+import { MockReplayMissError } from "../core/types.js";
 
-function parseRawHeadersString(raw: string): Record<string, string> {
-  const result: Record<string, string> = {};
+function parseRawHeadersString(raw) {
+  const result = {};
   if (!raw) return result;
   for (const line of raw.trim().split(/[\r\n]+/)) {
     const separatorIndex = line.indexOf(":");
@@ -20,7 +15,7 @@ function parseRawHeadersString(raw: string): Record<string, string> {
   return result;
 }
 
-function parseBody(body: unknown): unknown {
+function parseBody(body) {
   if (body === undefined || body === null || body === "") {
     return null;
   }
@@ -37,24 +32,20 @@ function parseBody(body: unknown): unknown {
   return body;
 }
 
-function createSimpleEvent(type: string): Event {
+function createSimpleEvent(type) {
   if (typeof Event === "function") {
     return new Event(type);
   }
-  return { type } as Event;
+  return { type };
 }
 
-export function installXHRHarness(
-  optionsOrEngine: HarnessOptions | MockReplayEngine = {}
-): () => void {
+export function installXHRHarness(optionsOrEngine = {}) {
   const engine =
     optionsOrEngine instanceof MockReplayEngine
       ? optionsOrEngine
       : new MockReplayEngine(optionsOrEngine);
 
-  const target = (typeof window !== "undefined" ? window : globalThis) as typeof globalThis & {
-    XMLHttpRequest?: typeof XMLHttpRequest;
-  };
+  const target = typeof window !== "undefined" ? window : globalThis;
 
   if (typeof target.XMLHttpRequest !== "function") {
     throw new Error(
@@ -65,88 +56,87 @@ export function installXHRHarness(
   const OriginalXHR = target.XMLHttpRequest;
 
   class HarnessedXMLHttpRequest {
-    static readonly UNSENT = 0;
-    static readonly OPENED = 1;
-    static readonly HEADERS_RECEIVED = 2;
-    static readonly LOADING = 3;
-    static readonly DONE = 4;
+    static UNSENT = 0;
+    static OPENED = 1;
+    static HEADERS_RECEIVED = 2;
+    static LOADING = 3;
+    static DONE = 4;
 
-    readonly UNSENT = 0;
-    readonly OPENED = 1;
-    readonly HEADERS_RECEIVED = 2;
-    readonly LOADING = 3;
-    readonly DONE = 4;
+    UNSENT = 0;
+    OPENED = 1;
+    HEADERS_RECEIVED = 2;
+    LOADING = 3;
+    DONE = 4;
 
-    private _method = "GET";
-    private _url = "";
-    private _async = true;
-    private _user?: string | null;
-    private _password?: string | null;
-    private _requestHeaders: Record<string, string> = {};
-    private _rawRequestHeaders: Array<[string, string]> = [];
+    constructor() {
+      this._method = "GET";
+      this._url = "";
+      this._async = true;
+      this._user = undefined;
+      this._password = undefined;
+      this._requestHeaders = {};
+      this._rawRequestHeaders = [];
 
-    private _readyState = 0;
-    private _status = 0;
-    private _statusText = "";
-    private _responseText = "";
-    private _response: unknown = "";
-    private _responseURL = "";
-    private _responseHeaders: Record<string, string> = {};
-    private _aborted = false;
-    private _timer: ReturnType<typeof setTimeout> | null = null;
-    private _realXhr: XMLHttpRequest | null = null;
+      this._readyState = 0;
+      this._status = 0;
+      this._statusText = "";
+      this._responseText = "";
+      this._response = "";
+      this._responseURL = "";
+      this._responseHeaders = {};
+      this._aborted = false;
+      this._timer = null;
+      this._realXhr = null;
 
-    public responseType: XMLHttpRequestResponseType = "";
-    public timeout = 0;
-    public withCredentials = false;
+      this.responseType = "";
+      this.timeout = 0;
+      this.withCredentials = false;
 
-    public onreadystatechange: ((this: XMLHttpRequest, ev: Event) => unknown) | null = null;
-    public onload: ((this: XMLHttpRequest, ev: ProgressEvent) => unknown) | null = null;
-    public onloadstart: ((this: XMLHttpRequest, ev: ProgressEvent) => unknown) | null = null;
-    public onloadend: ((this: XMLHttpRequest, ev: ProgressEvent) => unknown) | null = null;
-    public onerror: ((this: XMLHttpRequest, ev: ProgressEvent) => unknown) | null = null;
-    public onabort: ((this: XMLHttpRequest, ev: ProgressEvent) => unknown) | null = null;
-    public ontimeout: ((this: XMLHttpRequest, ev: ProgressEvent) => unknown) | null = null;
-    public onprogress: ((this: XMLHttpRequest, ev: ProgressEvent) => unknown) | null = null;
+      this.onreadystatechange = null;
+      this.onload = null;
+      this.onloadstart = null;
+      this.onloadend = null;
+      this.onerror = null;
+      this.onabort = null;
+      this.ontimeout = null;
+      this.onprogress = null;
 
-    private _listeners = new Map<string, Set<EventListenerOrEventListenerObject>>();
+      this._listeners = new Map();
+    }
 
-    get readyState(): number {
+    get readyState() {
       return this._realXhr ? this._realXhr.readyState : this._readyState;
     }
 
-    get status(): number {
+    get status() {
       return this._realXhr ? this._realXhr.status : this._status;
     }
 
-    get statusText(): string {
+    get statusText() {
       return this._realXhr ? this._realXhr.statusText : this._statusText;
     }
 
-    get responseText(): string {
+    get responseText() {
       return this._realXhr ? this._realXhr.responseText : this._responseText;
     }
 
-    get response(): unknown {
+    get response() {
       return this._realXhr ? this._realXhr.response : this._response;
     }
 
-    get responseURL(): string {
+    get responseURL() {
       return this._realXhr ? this._realXhr.responseURL : this._responseURL;
     }
 
-    get responseXML(): Document | null {
+    get responseXML() {
       return this._realXhr ? this._realXhr.responseXML : null;
     }
 
-    get upload(): XMLHttpRequestUpload | undefined {
+    get upload() {
       return this._realXhr ? this._realXhr.upload : undefined;
     }
 
-    addEventListener(
-      type: string,
-      listener: EventListenerOrEventListenerObject | null
-    ): void {
+    addEventListener(type, listener) {
       if (!listener) return;
       let set = this._listeners.get(type);
       if (!set) {
@@ -156,26 +146,22 @@ export function installXHRHarness(
       set.add(listener);
     }
 
-    removeEventListener(
-      type: string,
-      listener: EventListenerOrEventListenerObject | null
-    ): void {
+    removeEventListener(type, listener) {
       if (!listener) return;
       this._listeners.get(type)?.delete(listener);
     }
 
-    dispatchEvent(event: Event): boolean {
-      const handlerName = `on${event.type}` as keyof this;
-      const handler = this[handlerName];
+    dispatchEvent(event) {
+      const handler = this[`on${event.type}`];
       if (typeof handler === "function") {
-        (handler as (ev: Event) => unknown).call(this, event);
+        handler.call(this, event);
       }
 
       const listeners = this._listeners.get(event.type);
       if (listeners) {
         for (const listener of listeners) {
           if (typeof listener === "function") {
-            listener.call(this as unknown as XMLHttpRequest, event);
+            listener.call(this, event);
           } else if (typeof listener.handleEvent === "function") {
             listener.handleEvent(event);
           }
@@ -184,13 +170,7 @@ export function installXHRHarness(
       return true;
     }
 
-    open(
-      method: string,
-      url: string | URL,
-      async = true,
-      username?: string | null,
-      password?: string | null
-    ): void {
+    open(method, url, async = true, username, password) {
       this._method = method.toUpperCase();
       this._url = typeof url === "string" ? url : url.toString();
       this._async = async;
@@ -204,19 +184,19 @@ export function installXHRHarness(
       this.dispatchEvent(createSimpleEvent("readystatechange"));
     }
 
-    setRequestHeader(name: string, value: string): void {
+    setRequestHeader(name, value) {
       this._requestHeaders[name.toLowerCase()] = value;
       this._rawRequestHeaders.push([name, value]);
     }
 
-    getResponseHeader(name: string): string | null {
+    getResponseHeader(name) {
       if (this._realXhr) {
         return this._realXhr.getResponseHeader(name);
       }
       return this._responseHeaders[name.toLowerCase()] ?? null;
     }
 
-    getAllResponseHeaders(): string {
+    getAllResponseHeaders() {
       if (this._realXhr) {
         return this._realXhr.getAllResponseHeaders();
       }
@@ -225,13 +205,13 @@ export function installXHRHarness(
         .join("\r\n");
     }
 
-    overrideMimeType(mime: string): void {
+    overrideMimeType(mime) {
       if (this._realXhr) {
         this._realXhr.overrideMimeType(mime);
       }
     }
 
-    abort(): void {
+    abort() {
       this._aborted = true;
       if (this._timer !== null) {
         clearTimeout(this._timer);
@@ -248,8 +228,8 @@ export function installXHRHarness(
       this.dispatchEvent(createSimpleEvent("loadend"));
     }
 
-    send(body?: Document | XMLHttpRequestBodyInit | null): void {
-      const reqDetails: MatchRequestInput = {
+    send(body) {
+      const reqDetails = {
         method: this._method,
         url: this._url,
         headers: { ...this._requestHeaders },
@@ -284,7 +264,7 @@ export function installXHRHarness(
       this._forwardToRealXHR(body, true, reqDetails);
     }
 
-    private _deliverReplayedEntry(entry: FixtureEntry): void {
+    _deliverReplayedEntry(entry) {
       const complete = () => {
         if (this._aborted) return;
 
@@ -343,7 +323,7 @@ export function installXHRHarness(
       }
     }
 
-    private _deliverMissError(error: MockReplayMissError): void {
+    _deliverMissError(error) {
       const fail = () => {
         if (this._aborted) return;
         this._status = 0;
@@ -366,11 +346,7 @@ export function installXHRHarness(
       }
     }
 
-    private _forwardToRealXHR(
-      body: Document | XMLHttpRequestBodyInit | null | undefined,
-      shouldRecord: boolean,
-      reqDetails: MatchRequestInput
-    ): void {
+    _forwardToRealXHR(body, shouldRecord, reqDetails) {
       const realXhr = new OriginalXHR();
       this._realXhr = realXhr;
       const startTime = Date.now();
@@ -410,7 +386,7 @@ export function installXHRHarness(
         });
       }
 
-      let recordPromise: Promise<unknown> = Promise.resolve();
+      let recordPromise = Promise.resolve();
 
       realXhr.addEventListener("load", (ev) => {
         const finalize = () => {
@@ -426,7 +402,7 @@ export function installXHRHarness(
         const responseHeaders = parseRawHeadersString(realXhr.getAllResponseHeaders());
         const contentType = realXhr.getResponseHeader("content-type") || "";
 
-        let responseBody: unknown = null;
+        let responseBody = null;
         if (realXhr.responseType === "json") {
           responseBody = realXhr.response;
         } else {
@@ -467,13 +443,13 @@ export function installXHRHarness(
         });
       });
 
-      realXhr.send(body as XMLHttpRequestBodyInit | null | undefined);
+      realXhr.send(body);
     }
   }
 
-  target.XMLHttpRequest = HarnessedXMLHttpRequest as unknown as typeof XMLHttpRequest;
+  target.XMLHttpRequest = HarnessedXMLHttpRequest;
 
-  return function uninstallXHRHarness(): void {
+  return function uninstallXHRHarness() {
     target.XMLHttpRequest = OriginalXHR;
   };
 }

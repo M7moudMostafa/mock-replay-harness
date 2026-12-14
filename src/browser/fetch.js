@@ -1,11 +1,6 @@
 import { MockReplayEngine } from "../core/engine.js";
 import { normalizeHeaders } from "../core/scrubber.js";
-import {
-  MockReplayMissError,
-  type FixtureEntry,
-  type HarnessOptions,
-  type MatchRequestInput
-} from "../core/types.js";
+import { MockReplayMissError } from "../core/types.js";
 
 const NULL_BODY_STATUSES = new Set([101, 204, 205, 304]);
 const STRIPPED_REPLAY_HEADERS = new Set([
@@ -14,11 +9,11 @@ const STRIPPED_REPLAY_HEADERS = new Set([
   "transfer-encoding"
 ]);
 
-function sleep(ms: number): Promise<void> {
+function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-function parseRawBody(raw: unknown): unknown {
+function parseRawBody(raw) {
   if (raw === undefined || raw === null || raw === "") {
     return null;
   }
@@ -35,14 +30,11 @@ function parseRawBody(raw: unknown): unknown {
   return raw;
 }
 
-async function extractRequestDetails(
-  input: RequestInfo | URL,
-  init: RequestInit = {}
-): Promise<MatchRequestInput> {
-  let url: string;
-  let method: string;
-  let headers: Record<string, string> = {};
-  let rawBody: unknown = init.body;
+async function extractRequestDetails(input, init = {}) {
+  let url;
+  let method;
+  let headers = {};
+  let rawBody = init.body;
 
   if (typeof input === "string") {
     url = input;
@@ -53,7 +45,6 @@ async function extractRequestDetails(
     method = (init.method || "GET").toUpperCase();
     headers = normalizeHeaders(init.headers);
   } else {
-    // Request instance
     url = input.url;
     method = (init.method || input.method || "GET").toUpperCase();
     headers = {
@@ -77,7 +68,7 @@ async function extractRequestDetails(
   };
 }
 
-function buildReplayResponse(entry: FixtureEntry): Response {
+function buildReplayResponse(entry) {
   const status = entry.response.status || 200;
   const statusText = entry.response.statusText || "";
   const headers = new Headers();
@@ -97,7 +88,7 @@ function buildReplayResponse(entry: FixtureEntry): Response {
   }
 
   const rawBody = entry.response.body;
-  let serializedBody: string | null = null;
+  let serializedBody = null;
 
   if (rawBody === null || rawBody === undefined) {
     serializedBody = "";
@@ -116,9 +107,7 @@ function buildReplayResponse(entry: FixtureEntry): Response {
   return new Response(serializedBody, { status, statusText, headers });
 }
 
-export function installFetchHarness(
-  optionsOrEngine: HarnessOptions | MockReplayEngine = {}
-): () => void {
+export function installFetchHarness(optionsOrEngine = {}) {
   const engine =
     optionsOrEngine instanceof MockReplayEngine
       ? optionsOrEngine
@@ -135,10 +124,7 @@ export function installFetchHarness(
   const rawOriginalFetch = target.fetch;
   const originalFetch = rawOriginalFetch.bind(target);
 
-  target.fetch = async function harnessedFetch(
-    input: RequestInfo | URL,
-    init: RequestInit = {}
-  ): Promise<Response> {
+  target.fetch = async function harnessedFetch(input, init = {}) {
     const reqDetails = await extractRequestDetails(input, init);
 
     if (!engine.shouldIntercept(reqDetails.url)) {
@@ -148,7 +134,6 @@ export function installFetchHarness(
 
     const mode = engine.getMode();
 
-    // Replay or Auto: check recorded fixtures first
     if (mode === "replay" || mode === "strict" || mode === "auto") {
       const { signature, entry } = engine.findMatch(reqDetails);
 
@@ -166,7 +151,6 @@ export function installFetchHarness(
       }
     }
 
-    // Record mode or Auto fallback: execute real HTTP request and persist fixture
     const startTime = Date.now();
     const realResponse = await originalFetch(input, init);
     const durationMs = Date.now() - startTime;
@@ -175,9 +159,12 @@ export function installFetchHarness(
     const responseHeaders = normalizeHeaders(cloned.headers);
     const contentType = cloned.headers.get("content-type") || "";
 
-    let responseBody: unknown = null;
+    let responseBody = null;
     if (!NULL_BODY_STATUSES.has(cloned.status)) {
-      if (contentType.toLowerCase().includes("application/json") || contentType.toLowerCase().includes("+json")) {
+      if (
+        contentType.toLowerCase().includes("application/json") ||
+        contentType.toLowerCase().includes("+json")
+      ) {
         try {
           responseBody = await cloned.json();
         } catch {
@@ -203,7 +190,7 @@ export function installFetchHarness(
     return realResponse;
   };
 
-  return function uninstallFetchHarness(): void {
+  return function uninstallFetchHarness() {
     target.fetch = rawOriginalFetch;
   };
 }

@@ -1,18 +1,7 @@
 import { buildRequestSignature, shouldInterceptUrl } from "./matcher.js";
 import { DEFAULT_REDACT_KEYS, normalizeHeaders, scrubObject } from "./scrubber.js";
-import type {
-  CustomMatchFn,
-  FixtureEntry,
-  FixtureFileSchema,
-  HarnessMode,
-  HarnessOptions,
-  HarnessStats,
-  MatchRequestInput,
-  RecordedResponse,
-  UrlPattern
-} from "./types.js";
 
-function extractFixtureList(fixtures?: FixtureEntry[] | FixtureFileSchema): FixtureEntry[] {
+function extractFixtureList(fixtures) {
   if (!fixtures) return [];
   if (Array.isArray(fixtures)) return fixtures;
   if (Array.isArray(fixtures.fixtures)) return fixtures.fixtures;
@@ -20,28 +9,7 @@ function extractFixtureList(fixtures?: FixtureEntry[] | FixtureFileSchema): Fixt
 }
 
 export class MockReplayEngine {
-  private mode: HarnessMode;
-  private fixtureMap: Map<string, FixtureEntry>;
-  private readonly ignoreFields: string[];
-  private readonly ignoreQueryParams: string[];
-  private readonly matchHeaders: string[];
-  private readonly redactKeys: readonly string[];
-  private readonly include?: UrlPattern[];
-  private readonly exclude?: UrlPattern[];
-  private readonly onRecord?: (entry: FixtureEntry) => void | Promise<void>;
-  private readonly onReplay?: (entry: FixtureEntry) => void;
-  private readonly onMiss?: (signature: string, request: MatchRequestInput) => void;
-  private readonly matchFn?: CustomMatchFn;
-  public readonly replayDelayMs: number;
-  private readonly baseUrl?: string;
-  private stats: HarnessStats = {
-    hits: 0,
-    misses: 0,
-    recorded: 0,
-    passthrough: 0
-  };
-
-  constructor(options: HarnessOptions = {}) {
+  constructor(options = {}) {
     this.mode = options.mode ?? "replay";
     this.ignoreFields = options.ignoreFields ?? ["timestamp", "_t"];
     this.ignoreQueryParams = options.ignoreQueryParams ?? ["_t", "timestamp"];
@@ -55,35 +23,41 @@ export class MockReplayEngine {
     this.matchFn = options.matchFn;
     this.replayDelayMs = options.replayDelayMs ?? 0;
     this.baseUrl = options.baseUrl;
+    this.stats = {
+      hits: 0,
+      misses: 0,
+      recorded: 0,
+      passthrough: 0
+    };
 
-    this.fixtureMap = new Map<string, FixtureEntry>();
+    this.fixtureMap = new Map();
     this.loadFixtures(options.fixtures);
   }
 
-  getMode(): HarnessMode {
+  getMode() {
     return this.mode;
   }
 
-  setMode(mode: HarnessMode): void {
+  setMode(mode) {
     this.mode = mode;
   }
 
-  isReplayOnlyMode(): boolean {
+  isReplayOnlyMode() {
     return this.mode === "replay" || this.mode === "strict";
   }
 
-  isPassthroughMode(): boolean {
+  isPassthroughMode() {
     return this.mode === "passthrough";
   }
 
-  shouldIntercept(url: string): boolean {
+  shouldIntercept(url) {
     if (this.mode === "passthrough") {
       return false;
     }
     return shouldInterceptUrl(url, this.include, this.exclude, this.baseUrl);
   }
 
-  computeSignature(input: MatchRequestInput): string {
+  computeSignature(input) {
     if (this.matchFn) {
       return this.matchFn(input);
     }
@@ -95,39 +69,35 @@ export class MockReplayEngine {
     });
   }
 
-  findMatch(input: MatchRequestInput): { signature: string; entry: FixtureEntry | null } {
+  findMatch(input) {
     const signature = this.computeSignature(input);
     const entry = this.fixtureMap.get(signature) ?? null;
     return { signature, entry };
   }
 
-  notifyHit(entry: FixtureEntry): void {
+  notifyHit(entry) {
     this.stats.hits += 1;
     if (this.onReplay) {
       this.onReplay(entry);
     }
   }
 
-  notifyMiss(signature: string, request: MatchRequestInput): void {
+  notifyMiss(signature, request) {
     this.stats.misses += 1;
     if (this.onMiss) {
       this.onMiss(signature, request);
     }
   }
 
-  notifyPassthrough(): void {
+  notifyPassthrough() {
     this.stats.passthrough += 1;
   }
 
-  async record(
-    input: MatchRequestInput,
-    response: RecordedResponse,
-    durationMs?: number
-  ): Promise<FixtureEntry> {
+  async record(input, response, durationMs) {
     const signature = this.computeSignature(input);
     const method = (input.method || "GET").toUpperCase();
 
-    const entry: FixtureEntry = {
+    const entry = {
       signature,
       recordedAt: new Date().toISOString(),
       ...(typeof durationMs === "number" ? { durationMs } : {}),
@@ -156,7 +126,7 @@ export class MockReplayEngine {
     return entry;
   }
 
-  loadFixtures(fixtures?: FixtureEntry[] | FixtureFileSchema): void {
+  loadFixtures(fixtures) {
     const list = extractFixtureList(fixtures);
     for (const entry of list) {
       if (entry && typeof entry.signature === "string") {
@@ -165,19 +135,19 @@ export class MockReplayEngine {
     }
   }
 
-  getFixtures(): FixtureEntry[] {
+  getFixtures() {
     return Array.from(this.fixtureMap.values());
   }
 
-  clearFixtures(): void {
+  clearFixtures() {
     this.fixtureMap.clear();
   }
 
-  getStats(): HarnessStats {
+  getStats() {
     return { ...this.stats };
   }
 
-  resetStats(): void {
+  resetStats() {
     this.stats = { hits: 0, misses: 0, recorded: 0, passthrough: 0 };
   }
 }

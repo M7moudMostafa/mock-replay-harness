@@ -1,38 +1,24 @@
 {
   "name": "mock-replay-harness",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "description": "Mock & Replay Harness — automatically record and replay real HTTP/REST requests and responses for offline frontend development.",
   "type": "module",
-  "main": "./dist/index.js",
-  "types": "./dist/index.d.ts",
+  "main": "./src/index.js",
   "bin": {
-    "mock-replay-harness": "./dist/cli.js"
+    "mock-replay-harness": "./src/cli.js"
   },
   "exports": {
     ".": {
-      "browser": {
-        "types": "./dist/browser/index.d.ts",
-        "import": "./dist/browser/index.js"
-      },
-      "types": "./dist/index.d.ts",
-      "import": "./dist/index.js"
+      "browser": "./src/browser/index.js",
+      "import": "./src/index.js"
     },
-    "./core": {
-      "types": "./dist/core/index.d.ts",
-      "import": "./dist/core/index.js"
-    },
-    "./browser": {
-      "types": "./dist/browser/index.d.ts",
-      "import": "./dist/browser/index.js"
-    },
-    "./vite": {
-      "types": "./dist/vite/index.d.ts",
-      "import": "./dist/vite/index.js"
-    },
+    "./core": "./src/core/index.js",
+    "./browser": "./src/browser/index.js",
+    "./vite": "./src/vite/index.js",
     "./package.json": "./package.json"
   },
   "files": [
-    "dist",
+    "src",
     "README.md",
     "LICENSE",
     "CHANGELOG.md"
@@ -75,17 +61,13 @@
     "url": "https://github.com/M7moudMostafa/mock-replay-harness/issues"
   },
   "scripts": {
-    "build": "rm -rf dist && tsc -p tsconfig.build.json && chmod +x dist/cli.js",
-    "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "prepublishOnly": "npm run build && npm test",
+    "prepublishOnly": "npm test",
     "pack:check": "npm pack --dry-run"
   },
   "devDependencies": {
-    "@types/node": "^22.10.0",
     "happy-dom": "^16.7.3",
-    "typescript": "^5.7.3",
     "vite": "^6.0.0",
     "vitest": "^3.0.0"
   }

@@ -1,4 +1,4 @@
-export const DEFAULT_REDACT_KEYS: readonly string[] = [
+export const DEFAULT_REDACT_KEYS = [
   "authorization",
   "cookie",
   "set-cookie",
@@ -14,11 +14,7 @@ export const DEFAULT_REDACT_KEYS: readonly string[] = [
 
 export const REDACTED_PLACEHOLDER = "[REDACTED]";
 
-function scrubInternal(
-  input: unknown,
-  normalizedSet: Set<string>,
-  seen: WeakSet<object>
-): unknown {
+function scrubInternal(input, normalizedSet, seen) {
   if (input === null || input === undefined || typeof input !== "object") {
     return input;
   }
@@ -32,8 +28,8 @@ function scrubInternal(
     return input.map((item) => scrubInternal(item, normalizedSet, seen));
   }
 
-  const output: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(input as Record<string, unknown>)) {
+  const output = {};
+  for (const [key, value] of Object.entries(input)) {
     if (normalizedSet.has(key.toLowerCase())) {
       output[key] = REDACTED_PLACEHOLDER;
     } else {
@@ -47,21 +43,16 @@ function scrubInternal(
 /**
  * Recursively redacts sensitive fields from objects and arrays using case-insensitive key matching.
  */
-export function scrubObject<T>(
-  input: T,
-  redactKeys: readonly string[] = DEFAULT_REDACT_KEYS
-): T {
+export function scrubObject(input, redactKeys = DEFAULT_REDACT_KEYS) {
   const normalizedSet = new Set(redactKeys.map((k) => k.toLowerCase()));
-  return scrubInternal(input, normalizedSet, new WeakSet<object>()) as T;
+  return scrubInternal(input, normalizedSet, new WeakSet());
 }
 
 /**
  * Normalizes various header representations (Headers, tuples, plain objects) into a plain lowercase-keyed record.
  */
-export function normalizeHeaders(
-  headers?: HeadersInit | Record<string, string | string[] | undefined> | null
-): Record<string, string> {
-  const result: Record<string, string> = {};
+export function normalizeHeaders(headers) {
+  const result = {};
   if (!headers) return result;
 
   if (typeof Headers !== "undefined" && headers instanceof Headers) {

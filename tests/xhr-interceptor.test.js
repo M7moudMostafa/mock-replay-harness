@@ -1,7 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { installHarness, installXHRHarness } from "../src/browser/index.js";
-import type { FixtureEntry } from "../src/core/types.js";
 
 const OriginalXHR = window.XMLHttpRequest;
 const originalFetch = window.fetch;
@@ -12,14 +11,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function createFakeNativeXHR(
-  responder: (req: { method: string; url: string; body: unknown; headers: Record<string, string> }) => {
-    status: number;
-    statusText?: string;
-    headers?: Record<string, string>;
-    body: string;
-  }
-) {
+function createFakeNativeXHR(responder) {
   const sendSpy = vi.fn();
 
   class FakeXHR extends EventTarget {
@@ -27,27 +19,27 @@ function createFakeNativeXHR(
     status = 0;
     statusText = "";
     responseText = "";
-    response: unknown = "";
-    responseType: XMLHttpRequestResponseType = "";
+    response = "";
+    responseType = "";
     responseURL = "";
     timeout = 0;
     withCredentials = false;
-    private _method = "GET";
-    private _url = "";
-    private _reqHeaders: Record<string, string> = {};
-    private _resHeaders: Record<string, string> = {};
+    _method = "GET";
+    _url = "";
+    _reqHeaders = {};
+    _resHeaders = {};
 
-    open(method: string, url: string) {
+    open(method, url) {
       this._method = method;
       this._url = url;
       this.readyState = 1;
     }
 
-    setRequestHeader(k: string, v: string) {
+    setRequestHeader(k, v) {
       this._reqHeaders[k.toLowerCase()] = v;
     }
 
-    getResponseHeader(name: string) {
+    getResponseHeader(name) {
       return this._resHeaders[name.toLowerCase()] ?? null;
     }
 
@@ -57,7 +49,7 @@ function createFakeNativeXHR(
         .join("\r\n");
     }
 
-    send(body?: unknown) {
+    send(body) {
       sendSpy({ method: this._method, url: this._url, body, headers: this._reqHeaders });
       const res = responder({
         method: this._method,
@@ -89,7 +81,7 @@ function createFakeNativeXHR(
 
 describe("XMLHttpRequest Interceptor", () => {
   it("records real XHR requests and replays them with ZERO real XHR calls", async () => {
-    const recorded: FixtureEntry[] = [];
+    const recorded = [];
 
     const { FakeXHR, sendSpy } = createFakeNativeXHR(() => ({
       status: 200,
@@ -98,9 +90,8 @@ describe("XMLHttpRequest Interceptor", () => {
       body: JSON.stringify({ items: [1, 2, 3] })
     }));
 
-    window.XMLHttpRequest = FakeXHR as unknown as typeof XMLHttpRequest;
+    window.XMLHttpRequest = FakeXHR;
 
-    // 1. Record mode
     const uninstallRecord = installXHRHarness({
       mode: "record",
       onRecord: (entry) => {
@@ -108,7 +99,7 @@ describe("XMLHttpRequest Interceptor", () => {
       }
     });
 
-    await new Promise<void>((resolve, reject) => {
+    await new Promise((resolve, reject) => {
       const xhr = new XMLHttpRequest();
       xhr.open("POST", "/api/xhr-items");
       xhr.setRequestHeader("Content-Type", "application/json");
@@ -128,13 +119,12 @@ describe("XMLHttpRequest Interceptor", () => {
     expect(sendSpy).toHaveBeenCalledTimes(1);
     expect(recorded).toHaveLength(1);
 
-    // 2. Replay mode with offline spy
     const offlineSendSpy = vi.fn();
     const { FakeXHR: OfflineXHR, sendSpy: offlineSpy } = createFakeNativeXHR(() => {
       offlineSendSpy();
       throw new Error("Real XHR must never be called in replay mode!");
     });
-    window.XMLHttpRequest = OfflineXHR as unknown as typeof XMLHttpRequest;
+    window.XMLHttpRequest = OfflineXHR;
 
     const uninstallReplay = installXHRHarness({
       mode: "replay",
@@ -142,8 +132,8 @@ describe("XMLHttpRequest Interceptor", () => {
     });
 
     try {
-      const states: number[] = [];
-      await new Promise<void>((resolve, reject) => {
+      const states = [];
+      await new Promise((resolve, reject) => {
         const xhr = new XMLHttpRequest();
         xhr.responseType = "json";
         xhr.onreadystatechange = () => {
@@ -176,14 +166,14 @@ describe("XMLHttpRequest Interceptor", () => {
     const { FakeXHR, sendSpy } = createFakeNativeXHR(() => {
       throw new Error("Should not hit network");
     });
-    window.XMLHttpRequest = FakeXHR as unknown as typeof XMLHttpRequest;
+    window.XMLHttpRequest = FakeXHR;
 
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
     const uninstall = installXHRHarness({ mode: "replay", fixtures: [] });
 
     try {
       let errored = false;
-      await new Promise<void>((resolve) => {
+      await new Promise((resolve) => {
         const xhr = new XMLHttpRequest();
         xhr.open("GET", "/api/missing-xhr");
         xhr.onerror = () => {
@@ -223,7 +213,7 @@ describe("XMLHttpRequest Interceptor", () => {
       const fetchRes = await window.fetch("/api/dual");
       expect(await fetchRes.json()).toEqual({ ok: true });
 
-      const xhrData = await new Promise<unknown>((resolve) => {
+      const xhrData = await new Promise((resolve) => {
         const xhr = new XMLHttpRequest();
         xhr.open("GET", "/api/dual");
         xhr.onload = () => resolve(JSON.parse(xhr.responseText));

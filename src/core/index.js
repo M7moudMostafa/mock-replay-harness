@@ -8,16 +8,3 @@ export {
 } from "./scrubber.js";
 export { FixtureStore } from "./store.js";
 export { MockReplayMissError } from "./types.js";
-export type {
-  CustomMatchFn,
-  FixtureEntry,
-  FixtureFileSchema,
-  HarnessMode,
-  HarnessOptions,
-  HarnessStats,
-  MatchOptions,
-  MatchRequestInput,
-  RecordedRequest,
-  RecordedResponse,
-  UrlPattern
-} from "./types.js";

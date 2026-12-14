@@ -1,8 +1,6 @@
-import type { MatchOptions, MatchRequestInput, UrlPattern } from "./types.js";
-
 const FALLBACK_BASE_URL = "http://localhost";
 
-function sortKeysDeep(value: unknown): unknown {
+function sortKeysDeep(value) {
   if (value === null || value === undefined || typeof value !== "object") {
     return value;
   }
@@ -10,15 +8,14 @@ function sortKeysDeep(value: unknown): unknown {
     return value.map(sortKeysDeep);
   }
 
-  const record = value as Record<string, unknown>;
-  const sorted: Record<string, unknown> = {};
-  for (const key of Object.keys(record).sort()) {
-    sorted[key] = sortKeysDeep(record[key]);
+  const sorted = {};
+  for (const key of Object.keys(value).sort()) {
+    sorted[key] = sortKeysDeep(value[key]);
   }
   return sorted;
 }
 
-function stripIgnoredFields(value: unknown, ignoreSet: Set<string>): unknown {
+function stripIgnoredFields(value, ignoreSet) {
   if (value === null || value === undefined || typeof value !== "object" || ignoreSet.size === 0) {
     return value;
   }
@@ -26,9 +23,8 @@ function stripIgnoredFields(value: unknown, ignoreSet: Set<string>): unknown {
     return value.map((item) => stripIgnoredFields(item, ignoreSet));
   }
 
-  const record = value as Record<string, unknown>;
-  const clean: Record<string, unknown> = {};
-  for (const [key, val] of Object.entries(record)) {
+  const clean = {};
+  for (const [key, val] of Object.entries(value)) {
     if (!ignoreSet.has(key)) {
       clean[key] = stripIgnoredFields(val, ignoreSet);
     }
@@ -36,7 +32,7 @@ function stripIgnoredFields(value: unknown, ignoreSet: Set<string>): unknown {
   return clean;
 }
 
-function parseBodyForMatching(body: unknown): unknown {
+function parseBodyForMatching(body) {
   if (body === undefined || body === null || body === "") {
     return null;
   }
@@ -60,17 +56,14 @@ function parseBodyForMatching(body: unknown): unknown {
 /**
  * Normalizes a URL by stripping ignored query parameters and sorting remaining query parameters deterministically.
  */
-export function normalizeUrl(
-  url: string,
-  options: Pick<MatchOptions, "ignoreQueryParams" | "baseUrl"> = {}
-): string {
+export function normalizeUrl(url, options = {}) {
   const baseUrl = options.baseUrl || FALLBACK_BASE_URL;
   const isAbsolute = /^https?:\/\//i.test(url);
   const parsed = new URL(url, baseUrl);
   const parsedBase = new URL(baseUrl);
 
   const ignoreParams = new Set((options.ignoreQueryParams || []).map((p) => p.toLowerCase()));
-  const entries: [string, string][] = [];
+  const entries = [];
 
   parsed.searchParams.forEach((value, key) => {
     if (!ignoreParams.has(key.toLowerCase())) {
@@ -101,10 +94,7 @@ export function normalizeUrl(
 /**
  * Builds a deterministic signature string for an HTTP request.
  */
-export function buildRequestSignature(
-  input: MatchRequestInput,
-  options: MatchOptions = {}
-): string {
+export function buildRequestSignature(input, options = {}) {
   const method = (input.method || "GET").toUpperCase();
   const normalizedPath = normalizeUrl(input.url, {
     ignoreQueryParams: options.ignoreQueryParams,
@@ -120,12 +110,12 @@ export function buildRequestSignature(
 
   if (options.matchHeaders && options.matchHeaders.length > 0) {
     const incomingHeaders = input.headers || {};
-    const normalizedIncoming: Record<string, string> = {};
+    const normalizedIncoming = {};
     for (const [key, value] of Object.entries(incomingHeaders)) {
       normalizedIncoming[key.toLowerCase()] = value;
     }
 
-    const matchedHeaders: Record<string, string> = {};
+    const matchedHeaders = {};
     for (const headerName of [...options.matchHeaders].map((h) => h.toLowerCase()).sort()) {
       if (headerName in normalizedIncoming) {
         matchedHeaders[headerName] = normalizedIncoming[headerName];
@@ -138,7 +128,7 @@ export function buildRequestSignature(
   return baseSignature;
 }
 
-function matchesPattern(url: string, pathWithQuery: string, pattern: UrlPattern): boolean {
+function matchesPattern(url, pathWithQuery, pattern) {
   if (typeof pattern === "string") {
     return url.includes(pattern) || pathWithQuery.startsWith(pattern) || pathWithQuery.includes(pattern);
   }
@@ -148,12 +138,7 @@ function matchesPattern(url: string, pathWithQuery: string, pattern: UrlPattern)
 /**
  * Determines whether a request URL should be intercepted given include/exclude patterns.
  */
-export function shouldInterceptUrl(
-  url: string,
-  include?: UrlPattern[],
-  exclude?: UrlPattern[],
-  baseUrl?: string
-): boolean {
+export function shouldInterceptUrl(url, include, exclude, baseUrl) {
   let pathWithQuery = url;
   try {
     const parsed = new URL(url, baseUrl || FALLBACK_BASE_URL);

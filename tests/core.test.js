@@ -13,9 +13,9 @@ import {
   shouldInterceptUrl
 } from "../src/core/index.js";
 
-const tempDirs: string[] = [];
+const tempDirs = [];
 
-function createTempFixturePath(filename = "session.json"): string {
+function createTempFixturePath(filename = "session.json") {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mrh-core-test-"));
   tempDirs.push(dir);
   return path.join(dir, "nested", filename);
@@ -127,7 +127,7 @@ describe("Sensitive Data Scrubber", () => {
   });
 
   it("handles circular references without crashing", () => {
-    const obj: Record<string, unknown> = { name: "loop" };
+    const obj = { name: "loop" };
     obj.self = obj;
     const scrubbed = scrubObject(obj);
     expect(scrubbed.name).toBe("loop");
@@ -162,12 +162,10 @@ describe("FixtureStore Persistence", () => {
     expect(fs.existsSync(filePath)).toBe(true);
     expect(store.count()).toBe(1);
 
-    // Reload from disk in a fresh instance
     const reloadedStore = new FixtureStore(filePath);
     expect(reloadedStore.count()).toBe(1);
     expect(reloadedStore.find(entry1.signature)?.response.body).toEqual([{ id: 1 }]);
 
-    // Upsert same signature
     reloadedStore.save({
       ...entry1,
       response: { ...entry1.response, body: [{ id: 1 }, { id: 2 }] }
@@ -175,7 +173,6 @@ describe("FixtureStore Persistence", () => {
     expect(reloadedStore.count()).toBe(1);
     expect(reloadedStore.find(entry1.signature)?.response.body).toEqual([{ id: 1 }, { id: 2 }]);
 
-    // Remove & clear
     expect(reloadedStore.remove(entry1.signature)).toBe(true);
     expect(reloadedStore.count()).toBe(0);
 
@@ -219,7 +216,7 @@ describe("MockReplayEngine", () => {
     expect(engine.getStats().recorded).toBe(1);
     const saved = engine.getFixtures()[0];
     expect(saved.request.headers.authorization).toBe(REDACTED_PLACEHOLDER);
-    expect((saved.response.body as { token: string }).token).toBe(REDACTED_PLACEHOLDER);
+    expect(saved.response.body.token).toBe(REDACTED_PLACEHOLDER);
 
     engine.setMode("replay");
     expect(engine.isReplayOnlyMode()).toBe(true);

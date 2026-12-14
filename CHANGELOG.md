@@ -4,7 +4,14 @@ All notable changes to **Mock & Replay Harness** will be documented in this file
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.0.1] - 2026-12-14
+## [1.1.0] - 2026-12-14
+
+### Changed
+- Converted the entire codebase and test suite to zero-build pure JavaScript (ESM), shipping `src/` directly without a TypeScript compilation step.
+- Updated Vite plugin to inject the virtual client via `src="/@id/__x00__virtual:mock-replay-harness/client"` and register the package source directory in `server.fs.allow`.
+- CLI now reads the version dynamically from `package.json`.
+
+## [1.0.0] - 2026-12-14
 
 ### Added
 - **Core Recording & Replay Engine (`MockReplayEngine`)**: Supports `record`, `replay`, `strict`, `auto`, and `passthrough` modes with runtime stats and lifecycle callbacks (`onRecord`, `onReplay`, `onMiss`).

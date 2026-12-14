@@ -1,11 +1,11 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-14T17:23:38.938Z",
+  "updatedAt": "2026-12-14T17:44:38.401Z",
   "fixtures": [
     {
       "signature": "POST::/api/projects::{\"name\":\"Offline Analytics Dashboard\"}",
-      "recordedAt": "2026-12-14T17:23:36.704Z",
-      "durationMs": 6,
+      "recordedAt": "2026-12-14T17:44:35.771Z",
+      "durationMs": 4,
       "request": {
         "method": "POST",
         "url": "/api/projects",
@@ -15,7 +15,7 @@
         },
         "body": {
           "name": "Offline Analytics Dashboard",
-          "timestamp": 1797269016698
+          "timestamp": 1797270275766
         }
       },
       "response": {
@@ -25,7 +25,7 @@
           "access-control-allow-origin": "http://localhost:5173",
           "connection": "close",
           "content-type": "application/json",
-          "date": "Mon, 14 Dec 2026 17:23:36 GMT",
+          "date": "Mon, 14 Dec 2026 17:44:35 GMT",
           "transfer-encoding": "chunked",
           "vary": "Origin",
           "x-demo-backend": "live"
@@ -33,7 +33,7 @@
         "body": {
           "source": "live-backend",
           "project": {
-            "id": 130,
+            "id": 121,
             "name": "Offline Analytics Dashboard",
             "status": "created"
           }
@@ -43,11 +43,11 @@
     },
     {
       "signature": "GET::/api/projects::null",
-      "recordedAt": "2026-12-14T17:23:37.303Z",
-      "durationMs": 5,
+      "recordedAt": "2026-12-14T17:44:38.401Z",
+      "durationMs": 1,
       "request": {
         "method": "GET",
-        "url": "/api/projects?_t=1797269017298",
+        "url": "/api/projects?_t=1797270278399",
         "headers": {},
         "body": null
       },
@@ -57,7 +57,7 @@
         "headers": {
           "connection": "close",
           "content-type": "application/json",
-          "date": "Mon, 14 Dec 2026 17:23:37 GMT",
+          "date": "Mon, 14 Dec 2026 17:44:38 GMT",
           "transfer-encoding": "chunked",
           "vary": "Origin",
           "x-demo-backend": "live"
@@ -169,51 +169,6 @@
               "id": 121,
               "name": "Offline Analytics Dashboard",
               "status": "created"
-            },
-            {
-              "id": 122,
-              "name": "Offline Analytics Dashboard",
-              "status": "created"
-            },
-            {
-              "id": 123,
-              "name": "Offline Analytics Dashboard",
-              "status": "created"
-            },
-            {
-              "id": 124,
-              "name": "Offline Analytics Dashboard",
-              "status": "created"
-            },
-            {
-              "id": 125,
-              "name": "Offline Analytics Dashboard",
-              "status": "created"
-            },
-            {
-              "id": 126,
-              "name": "Offline Analytics Dashboard",
-              "status": "created"
-            },
-            {
-              "id": 127,
-              "name": "Offline Analytics Dashboard",
-              "status": "created"
-            },
-            {
-              "id": 128,
-              "name": "Offline Analytics Dashboard",
-              "status": "created"
-            },
-            {
-              "id": 129,
-              "name": "Offline Analytics Dashboard",
-              "status": "created"
-            },
-            {
-              "id": 130,
-              "name": "Offline Analytics Dashboard",
-              "status": "created"
             }
           ]
         },
@@ -222,11 +177,11 @@
     },
     {
       "signature": "GET::/api/users?role=all::null",
-      "recordedAt": "2026-12-14T17:23:38.937Z",
-      "durationMs": 5,
+      "recordedAt": "2026-12-14T17:44:37.253Z",
+      "durationMs": 4,
       "request": {
         "method": "GET",
-        "url": "/api/users?role=all&_t=1797269018932",
+        "url": "/api/users?role=all&_t=1797270277249",
         "headers": {},
         "body": null
       },
@@ -236,7 +191,7 @@
         "headers": {
           "connection": "close",
           "content-type": "application/json",
-          "date": "Mon, 14 Dec 2026 17:23:38 GMT",
+          "date": "Mon, 14 Dec 2026 17:44:37 GMT",
           "transfer-encoding": "chunked",
           "vary": "Origin",
           "x-demo-backend": "live"

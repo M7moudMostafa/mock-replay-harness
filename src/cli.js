@@ -9,10 +9,9 @@ const PACKAGE_JSON_PATH = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
   "../package.json"
 );
-const VERSION = (JSON.parse(fs.readFileSync(PACKAGE_JSON_PATH, "utf-8")) as { version: string })
-  .version;
+const VERSION = JSON.parse(fs.readFileSync(PACKAGE_JSON_PATH, "utf-8")).version;
 
-function printHelp(): void {
+function printHelp() {
   console.log(`
 Mock & Replay Harness v${VERSION}
 
@@ -31,7 +30,7 @@ Default fixture file: ${DEFAULT_FIXTURE_FILE}
 `.trim());
 }
 
-function run(): void {
+function run() {
   const args = process.argv.slice(2);
   const command = args[0];
 
@@ -60,8 +59,7 @@ function run(): void {
       return;
     }
     for (const [index, entry] of entries.entries()) {
-      const duration =
-        typeof entry.durationMs === "number" ? ` (${entry.durationMs}ms)` : "";
+      const duration = typeof entry.durationMs === "number" ? ` (${entry.durationMs}ms)` : "";
       console.log(
         `  ${index + 1}. [${entry.response.status}] ${entry.request.method} ${entry.request.url}${duration}`
       );
@@ -77,8 +75,8 @@ function run(): void {
     }
     const store = new FixtureStore(targetFile);
     const entries = store.entries;
-    const byMethod: Record<string, number> = {};
-    const byStatus: Record<string, number> = {};
+    const byMethod = {};
+    const byStatus = {};
 
     for (const entry of entries) {
       byMethod[entry.request.method] = (byMethod[entry.request.method] || 0) + 1;
