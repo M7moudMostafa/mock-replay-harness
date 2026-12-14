@@ -1,0 +1,17 @@
+{
+  "name": "mock-replay-harness-demo",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "backend": "node backend.mjs",
+    "dev:record": "MOCK_REPLAY_MODE=record vite",
+    "dev:replay": "MOCK_REPLAY_MODE=replay vite",
+    "dev:auto": "MOCK_REPLAY_MODE=auto vite"
+  },
+  "dependencies": {
+    "mock-replay-harness": "file:.."
+  },
+  "devDependencies": {
+    "vite": "^6.0.0"
+  }
+}

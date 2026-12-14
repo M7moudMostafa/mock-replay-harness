@@ -1,0 +1,209 @@
+import { MockReplayEngine } from "../core/engine.js";
+import { normalizeHeaders } from "../core/scrubber.js";
+import {
+  MockReplayMissError,
+  type FixtureEntry,
+  type HarnessOptions,
+  type MatchRequestInput
+} from "../core/types.js";
+
+const NULL_BODY_STATUSES = new Set([101, 204, 205, 304]);
+const STRIPPED_REPLAY_HEADERS = new Set([
+  "content-length",
+  "content-encoding",
+  "transfer-encoding"
+]);
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function parseRawBody(raw: unknown): unknown {
+  if (raw === undefined || raw === null || raw === "") {
+    return null;
+  }
+  if (typeof raw === "string") {
+    try {
+      return JSON.parse(raw);
+    } catch {
+      return raw;
+    }
+  }
+  if (typeof URLSearchParams !== "undefined" && raw instanceof URLSearchParams) {
+    return raw.toString();
+  }
+  return raw;
+}
+
+async function extractRequestDetails(
+  input: RequestInfo | URL,
+  init: RequestInit = {}
+): Promise<MatchRequestInput> {
+  let url: string;
+  let method: string;
+  let headers: Record<string, string> = {};
+  let rawBody: unknown = init.body;
+
+  if (typeof input === "string") {
+    url = input;
+    method = (init.method || "GET").toUpperCase();
+    headers = normalizeHeaders(init.headers);
+  } else if (input instanceof URL) {
+    url = input.toString();
+    method = (init.method || "GET").toUpperCase();
+    headers = normalizeHeaders(init.headers);
+  } else {
+    // Request instance
+    url = input.url;
+    method = (init.method || input.method || "GET").toUpperCase();
+    headers = {
+      ...normalizeHeaders(input.headers),
+      ...normalizeHeaders(init.headers)
+    };
+    if (rawBody === undefined && input.body !== null) {
+      try {
+        rawBody = await input.clone().text();
+      } catch {
+        rawBody = null;
+      }
+    }
+  }
+
+  return {
+    method,
+    url,
+    headers,
+    body: parseRawBody(rawBody)
+  };
+}
+
+function buildReplayResponse(entry: FixtureEntry): Response {
+  const status = entry.response.status || 200;
+  const statusText = entry.response.statusText || "";
+  const headers = new Headers();
+
+  if (entry.response.headers) {
+    for (const [key, value] of Object.entries(entry.response.headers)) {
+      if (!STRIPPED_REPLAY_HEADERS.has(key.toLowerCase())) {
+        headers.set(key, value);
+      }
+    }
+  }
+
+  headers.set("x-mock-replay-harness", "hit");
+
+  if (NULL_BODY_STATUSES.has(status)) {
+    return new Response(null, { status, statusText, headers });
+  }
+
+  const rawBody = entry.response.body;
+  let serializedBody: string | null = null;
+
+  if (rawBody === null || rawBody === undefined) {
+    serializedBody = "";
+  } else if (typeof rawBody === "string") {
+    serializedBody = rawBody;
+    if (!headers.has("content-type")) {
+      headers.set("content-type", entry.response.contentType || "text/plain; charset=utf-8");
+    }
+  } else {
+    serializedBody = JSON.stringify(rawBody);
+    if (!headers.has("content-type")) {
+      headers.set("content-type", entry.response.contentType || "application/json");
+    }
+  }
+
+  return new Response(serializedBody, { status, statusText, headers });
+}
+
+export function installFetchHarness(
+  optionsOrEngine: HarnessOptions | MockReplayEngine = {}
+): () => void {
+  const engine =
+    optionsOrEngine instanceof MockReplayEngine
+      ? optionsOrEngine
+      : new MockReplayEngine(optionsOrEngine);
+
+  const target = typeof window !== "undefined" ? window : globalThis;
+
+  if (typeof target.fetch !== "function") {
+    throw new Error(
+      "[Mock & Replay Harness] fetch is not available in this environment."
+    );
+  }
+
+  const rawOriginalFetch = target.fetch;
+  const originalFetch = rawOriginalFetch.bind(target);
+
+  target.fetch = async function harnessedFetch(
+    input: RequestInfo | URL,
+    init: RequestInit = {}
+  ): Promise<Response> {
+    const reqDetails = await extractRequestDetails(input, init);
+
+    if (!engine.shouldIntercept(reqDetails.url)) {
+      engine.notifyPassthrough();
+      return originalFetch(input, init);
+    }
+
+    const mode = engine.getMode();
+
+    // Replay or Auto: check recorded fixtures first
+    if (mode === "replay" || mode === "strict" || mode === "auto") {
+      const { signature, entry } = engine.findMatch(reqDetails);
+
+      if (entry) {
+        engine.notifyHit(entry);
+        if (engine.replayDelayMs > 0) {
+          await sleep(engine.replayDelayMs);
+        }
+        return buildReplayResponse(entry);
+      }
+
+      if (engine.isReplayOnlyMode()) {
+        engine.notifyMiss(signature, reqDetails);
+        throw new MockReplayMissError(signature, reqDetails.method || "GET", reqDetails.url);
+      }
+    }
+
+    // Record mode or Auto fallback: execute real HTTP request and persist fixture
+    const startTime = Date.now();
+    const realResponse = await originalFetch(input, init);
+    const durationMs = Date.now() - startTime;
+    const cloned = realResponse.clone();
+
+    const responseHeaders = normalizeHeaders(cloned.headers);
+    const contentType = cloned.headers.get("content-type") || "";
+
+    let responseBody: unknown = null;
+    if (!NULL_BODY_STATUSES.has(cloned.status)) {
+      if (contentType.toLowerCase().includes("application/json") || contentType.toLowerCase().includes("+json")) {
+        try {
+          responseBody = await cloned.json();
+        } catch {
+          responseBody = await cloned.text();
+        }
+      } else {
+        responseBody = await cloned.text();
+      }
+    }
+
+    await engine.record(
+      reqDetails,
+      {
+        status: realResponse.status,
+        statusText: realResponse.statusText,
+        headers: responseHeaders,
+        body: responseBody,
+        contentType: contentType || undefined
+      },
+      durationMs
+    );
+
+    return realResponse;
+  };
+
+  return function uninstallFetchHarness(): void {
+    target.fetch = rawOriginalFetch;
+  };
+}
