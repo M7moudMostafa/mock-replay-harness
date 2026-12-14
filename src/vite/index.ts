@@ -7,6 +7,7 @@ import type { FixtureEntry, HarnessMode } from "../core/types.js";
 
 const VIRTUAL_CLIENT_ID = "virtual:mock-replay-harness/client";
 const RESOLVED_VIRTUAL_CLIENT_ID = "\0virtual:mock-replay-harness/client";
+const VIRTUAL_CLIENT_BROWSER_URL = "/@id/__x00__virtual:mock-replay-harness/client";
 const VIRTUAL_BROWSER_ID = "virtual:mock-replay-harness/browser";
 
 const DEFAULT_VITE_EXCLUDES = [
@@ -144,6 +145,13 @@ export function mockReplayVitePlugin(options: MockReplayVitePluginOptions = {}):
     configResolved(config: ResolvedConfig) {
       resolvedFixturePath = path.resolve(config.root, fixtureFile);
       store = new FixtureStore(resolvedFixturePath);
+
+      if (enabled) {
+        const packageDistDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+        if (!config.server.fs.allow.includes(packageDistDir)) {
+          config.server.fs.allow.push(packageDistDir);
+        }
+      }
     },
 
     resolveId(id: string) {
@@ -311,9 +319,8 @@ if (!window.__MOCK_REPLAY_HARNESS__) {
       if (autoInstall) {
         tags.push({
           tag: "script",
-          attrs: { type: "module" },
-          injectTo: "head-prepend",
-          children: `import "${VIRTUAL_CLIENT_ID}";`
+          attrs: { type: "module", src: VIRTUAL_CLIENT_BROWSER_URL },
+          injectTo: "head-prepend"
         });
       }
 

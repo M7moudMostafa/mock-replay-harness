@@ -155,8 +155,19 @@ describe("Vite Plugin Integration (Record -> Persist -> Stop Backend -> Replay)"
     const html = await htmlRes.text();
     expect(html).toContain("window.__MOCK_REPLAY_CONFIG__");
     expect(html).toContain("window.__MOCK_REPLAY_FIXTURES__");
-    expect(html).toContain("virtual:mock-replay-harness/client");
+    expect(html).toContain('src="/@id/__x00__virtual:mock-replay-harness/client"');
     expect(html).toContain("Ship v1.0.0");
+
+    // Verify the injected client script and browser bundle are actually served with HTTP 200 by Vite
+    const clientModRes = await fetch(`${viteReplayUrl}/@id/__x00__virtual:mock-replay-harness/client`);
+    expect(clientModRes.status).toBe(200);
+    const clientModJs = await clientModRes.text();
+    expect(clientModJs).toContain("installHarness");
+    const browserImportMatch = clientModJs.match(/from\s+"([^"]+)"/);
+    expect(browserImportMatch).not.toBeNull();
+    const browserModRes = await fetch(`${viteReplayUrl}${browserImportMatch![1]}`);
+    expect(browserModRes.status).toBe(200);
+    expect(await browserModRes.text()).toContain("installFetchHarness");
 
     // Fetch persisted fixtures from Vite replay endpoint
     const fixturesRes = await fetch(`${viteReplayUrl}/__mock_replay/fixtures`);
