@@ -4,6 +4,11 @@ All notable changes to **Mock & Replay Harness** will be documented in this file
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.1] - 2026-12-15
+
+### Changed
+- Updated `README.md` and `RELEASE_NOTES.md` to use pure JavaScript examples (`vite.config.js`, `.js` snippets) with npm and license badges and no TypeScript references.
+
 ## [1.1.0] - 2026-12-14
 
 ### Changed

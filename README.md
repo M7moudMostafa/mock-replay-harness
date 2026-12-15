@@ -1,5 +1,8 @@
 # Mock & Replay Harness
 
+[![npm version](https://img.shields.io/npm/v/mock-replay-harness.svg)](https://www.npmjs.com/package/mock-replay-harness)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
+
 A developer-focused **Mock & Replay Harness** that automatically records and replays real HTTP/REST requests and responses, allowing frontend developers to work offline without depending on live backend services or unstable staging environments.
 
 ## Features
@@ -12,7 +15,7 @@ A developer-focused **Mock & Replay Harness** that automatically records and rep
 - **Local Filesystem Persistence** — Atomic JSON fixture storage with schema versioning (`FixtureStore`).
 - **Zero-Config Vite Plugin** — Auto-installs Fetch & XHR interceptors, persists recordings via Vite dev middleware, and injects fixtures on startup.
 - **Strict Offline Replay Guarantee** — In `replay` mode, zero real backend requests are ever sent; unrecorded requests fail fast with `MockReplayMissError`.
-- **Full TypeScript Support & Zero Runtime Dependencies** — Ships with complete `.d.ts` declarations and clean subpath exports.
+- **Pure JavaScript (ESM) & Zero Runtime Dependencies** — Ships clean native ES modules with no build step and no external runtime dependencies.
 
 ---
 
@@ -26,16 +29,16 @@ npm install -D mock-replay-harness
 
 ## Quick Start with Vite
 
-### 1. Add the Vite plugin (`vite.config.ts`)
+### 1. Add the Vite plugin (`vite.config.js`)
 
-```ts
+```js
 import { defineConfig } from "vite";
 import { mockReplayVitePlugin } from "mock-replay-harness/vite";
 
 export default defineConfig({
   plugins: [
     mockReplayVitePlugin({
-      mode: (process.env.MOCK_REPLAY_MODE as "record" | "replay") || "replay",
+      mode: process.env.MOCK_REPLAY_MODE || "replay",
       fixtureFile: "fixtures/mock-replay-session.json",
       include: ["/api"]
     })
@@ -84,7 +87,7 @@ Your frontend continues working with the recorded responses. Every replayed resp
 
 Use `installHarness` directly in browser apps, Storybook, or test suites:
 
-```ts
+```js
 import { installHarness } from "mock-replay-harness/browser";
 
 const harness = installHarness({
@@ -117,7 +120,7 @@ You can also install interceptors individually using `installFetchHarness(option
 
 ## Core API (`mock-replay-harness/core`)
 
-```ts
+```js
 import {
   FixtureStore,
   MockReplayEngine,
@@ -147,7 +150,7 @@ const found = store.find(signature);
 
 ## Vite Plugin Options (`mock-replay-harness/vite`)
 
-```ts
+```js
 mockReplayVitePlugin({
   mode: "replay",                         // "record" | "replay" | "auto" | "passthrough" | "strict"
   fixtureFile: "fixtures/session.json",   // Local fixture JSON path
