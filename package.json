@@ -1,6 +1,6 @@
 {
   "name": "mock-replay-harness",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "Mock & Replay Harness — deterministic, stateful, and security-conscious HTTP/REST recording and replay engine for offline frontend development and testing.",
   "type": "module",
   "main": "./src/index.js",

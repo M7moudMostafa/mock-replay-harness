@@ -4,6 +4,14 @@ All notable changes to **Mock & Replay Harness** will be documented in this file
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.1] - 2026-12-18
+
+### Added
+- **Interactive v2.0.0 Demo Application (`demo/`)**: Expanded the Vite + Node demo with interactive controls and endpoints for Smart Request Matching, Request Sequencing & Polling, Isolated Sessions (`session-a` vs `session-b`), Stateful Auth + CRUD workflows, Secret Sanitization inspection, and pre-recorded sanitized fixtures (`demo/fixtures/demo-session.json`).
+
+### Changed
+- Updated `README.md` with full walkthrough instructions for the interactive v2.0.0 demo application.
+
 ## [2.0.0] - 2026-12-18
 
 ### Added

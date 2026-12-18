@@ -7,8 +7,28 @@ export default defineConfig({
       mode: process.env.MOCK_REPLAY_MODE || "replay",
       fixtureFile: "fixtures/demo-session.json",
       include: ["/api"],
-      ignoreFields: ["timestamp", "_t"],
-      ignoreQueryParams: ["_t", "timestamp"]
+      matching: {
+        ignoreQueryParams: ["_t", "timestamp", "nonce"],
+        ignoreHeaders: ["x-request-id"],
+        ignoreBodyFields: ["timestamp", "requestId"],
+        ignorePaths: ["$.metadata.generatedAt"],
+        ignoreUuids: true,
+        ignoreNonces: true
+      },
+      sequencing: {
+        enabled: true,
+        onExhausted: "repeat-last"
+      },
+      stateful: {
+        enabled: true,
+        isolateSessions: true,
+        recordHistory: true
+      },
+      sanitization: {
+        enabled: true,
+        fields: ["ssn"],
+        replacement: "[REDACTED]"
+      }
     })
   ],
   server: {

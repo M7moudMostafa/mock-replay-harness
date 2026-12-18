@@ -1,187 +1,16 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-14T17:44:38.401Z",
+  "updatedAt": "2026-12-18T09:07:35.913Z",
   "fixtures": [
     {
-      "signature": "POST::/api/projects::{\"name\":\"Offline Analytics Dashboard\"}",
-      "recordedAt": "2026-12-14T17:44:35.771Z",
-      "durationMs": 4,
-      "request": {
-        "method": "POST",
-        "url": "/api/projects",
-        "headers": {
-          "content-type": "application/json",
-          "authorization": "[REDACTED]"
-        },
-        "body": {
-          "name": "Offline Analytics Dashboard",
-          "timestamp": 1797270275766
-        }
-      },
-      "response": {
-        "status": 201,
-        "statusText": "Created",
-        "headers": {
-          "access-control-allow-origin": "http://localhost:5173",
-          "connection": "close",
-          "content-type": "application/json",
-          "date": "Mon, 14 Dec 2026 17:44:35 GMT",
-          "transfer-encoding": "chunked",
-          "vary": "Origin",
-          "x-demo-backend": "live"
-        },
-        "body": {
-          "source": "live-backend",
-          "project": {
-            "id": 121,
-            "name": "Offline Analytics Dashboard",
-            "status": "created"
-          }
-        },
-        "contentType": "application/json"
-      }
-    },
-    {
-      "signature": "GET::/api/projects::null",
-      "recordedAt": "2026-12-14T17:44:38.401Z",
-      "durationMs": 1,
-      "request": {
-        "method": "GET",
-        "url": "/api/projects?_t=1797270278399",
-        "headers": {},
-        "body": null
-      },
-      "response": {
-        "status": 200,
-        "statusText": "OK",
-        "headers": {
-          "connection": "close",
-          "content-type": "application/json",
-          "date": "Mon, 14 Dec 2026 17:44:38 GMT",
-          "transfer-encoding": "chunked",
-          "vary": "Origin",
-          "x-demo-backend": "live"
-        },
-        "body": {
-          "source": "live-backend",
-          "projects": [
-            {
-              "id": 101,
-              "name": "Offline Checkout Flow",
-              "status": "active"
-            },
-            {
-              "id": 102,
-              "name": "REST Fixture Pipeline",
-              "status": "shipped"
-            },
-            {
-              "id": 103,
-              "name": "Offline Analytics Dashboard",
-              "status": "created"
-            },
-            {
-              "id": 104,
-              "name": "Offline Analytics Dashboard",
-              "status": "created"
-            },
-            {
-              "id": 105,
-              "name": "Offline Analytics Dashboard",
-              "status": "created"
-            },
-            {
-              "id": 106,
-              "name": "Offline Analytics Dashboard",
-              "status": "created"
-            },
-            {
-              "id": 107,
-              "name": "Offline Analytics Dashboard",
-              "status": "created"
-            },
-            {
-              "id": 108,
-              "name": "Offline Analytics Dashboard",
-              "status": "created"
-            },
-            {
-              "id": 109,
-              "name": "Offline Analytics Dashboard",
-              "status": "created"
-            },
-            {
-              "id": 110,
-              "name": "Offline Analytics Dashboard",
-              "status": "created"
-            },
-            {
-              "id": 111,
-              "name": "Offline Analytics Dashboard",
-              "status": "created"
-            },
-            {
-              "id": 112,
-              "name": "Offline Analytics Dashboard",
-              "status": "created"
-            },
-            {
-              "id": 113,
-              "name": "Offline Analytics Dashboard",
-              "status": "created"
-            },
-            {
-              "id": 114,
-              "name": "Offline Analytics Dashboard",
-              "status": "created"
-            },
-            {
-              "id": 115,
-              "name": "Offline Analytics Dashboard",
-              "status": "created"
-            },
-            {
-              "id": 116,
-              "name": "Offline Analytics Dashboard",
-              "status": "created"
-            },
-            {
-              "id": 117,
-              "name": "Offline Analytics Dashboard",
-              "status": "created"
-            },
-            {
-              "id": 118,
-              "name": "Offline Analytics Dashboard",
-              "status": "created"
-            },
-            {
-              "id": 119,
-              "name": "Offline Analytics Dashboard",
-              "status": "created"
-            },
-            {
-              "id": 120,
-              "name": "Offline Analytics Dashboard",
-              "status": "created"
-            },
-            {
-              "id": 121,
-              "name": "Offline Analytics Dashboard",
-              "status": "created"
-            }
-          ]
-        },
-        "contentType": "application/json"
-      }
-    },
-    {
       "signature": "GET::/api/users?role=all::null",
-      "recordedAt": "2026-12-14T17:44:37.253Z",
+      "recordedAt": "2026-12-18T09:07:35.909Z",
       "durationMs": 4,
+      "sequenceIndex": 0,
+      "order": 0,
       "request": {
         "method": "GET",
-        "url": "/api/users?role=all&_t=1797270277249",
+        "url": "/api/users?role=all&_t=1700000001",
         "headers": {},
         "body": null
       },
@@ -189,11 +18,7 @@
         "status": 200,
         "statusText": "OK",
         "headers": {
-          "connection": "close",
           "content-type": "application/json",
-          "date": "Mon, 14 Dec 2026 17:44:37 GMT",
-          "transfer-encoding": "chunked",
-          "vary": "Origin",
           "x-demo-backend": "live"
         },
         "body": {
@@ -212,6 +37,454 @@
               "token": "[REDACTED]"
             }
           ]
+        },
+        "contentType": "application/json"
+      }
+    },
+    {
+      "signature": "GET::/api/projects::null",
+      "recordedAt": "2026-12-18T09:07:35.910Z",
+      "durationMs": 3,
+      "sequenceIndex": 0,
+      "order": 1,
+      "request": {
+        "method": "GET",
+        "url": "/api/projects?_t=1700000002",
+        "headers": {},
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "statusText": "OK",
+        "headers": {
+          "content-type": "application/json",
+          "x-demo-backend": "live"
+        },
+        "body": {
+          "source": "live-backend",
+          "projects": [
+            {
+              "id": 101,
+              "name": "Offline Checkout Flow",
+              "status": "active"
+            },
+            {
+              "id": 102,
+              "name": "REST Fixture Pipeline",
+              "status": "shipped"
+            }
+          ]
+        },
+        "contentType": "application/json"
+      }
+    },
+    {
+      "signature": "POST::/api/projects::{\"name\":\"Offline Analytics Dashboard\"}",
+      "recordedAt": "2026-12-18T09:07:35.910Z",
+      "durationMs": 5,
+      "sequenceIndex": 0,
+      "order": 2,
+      "request": {
+        "method": "POST",
+        "url": "/api/projects",
+        "headers": {
+          "content-type": "application/json",
+          "authorization": "[REDACTED]"
+        },
+        "body": {
+          "name": "Offline Analytics Dashboard",
+          "timestamp": 1700000003
+        }
+      },
+      "response": {
+        "status": 201,
+        "statusText": "Created",
+        "headers": {
+          "content-type": "application/json",
+          "x-demo-backend": "live"
+        },
+        "body": {
+          "source": "live-backend",
+          "project": {
+            "id": 103,
+            "name": "Offline Analytics Dashboard",
+            "status": "created"
+          }
+        },
+        "contentType": "application/json"
+      }
+    },
+    {
+      "signature": "POST::/api/analytics/events/<UUID>::{\"category\":\"commerce\",\"event\":\"checkout_started\",\"metadata\":{\"source\":\"web\"}}",
+      "recordedAt": "2026-12-18T09:07:35.910Z",
+      "durationMs": 3,
+      "sequenceIndex": 0,
+      "order": 3,
+      "request": {
+        "method": "POST",
+        "url": "/api/analytics/events/550e8400-e29b-41d4-a716-446655440000?nonce=abc123&_t=1700000004",
+        "headers": {
+          "content-type": "application/json",
+          "x-request-id": "req-100"
+        },
+        "body": {
+          "event": "checkout_started",
+          "category": "commerce",
+          "requestId": "req-100",
+          "timestamp": 1700000004,
+          "metadata": {
+            "source": "web",
+            "generatedAt": "2026-12-18T10:00:00.000Z"
+          }
+        }
+      },
+      "response": {
+        "status": 202,
+        "statusText": "Accepted",
+        "headers": {
+          "content-type": "application/json",
+          "x-demo-backend": "live"
+        },
+        "body": {
+          "source": "live-backend",
+          "accepted": true,
+          "event": "checkout_started",
+          "category": "commerce"
+        },
+        "contentType": "application/json"
+      }
+    },
+    {
+      "signature": "GET::/api/jobs/123/status::null",
+      "recordedAt": "2026-12-18T09:07:35.910Z",
+      "durationMs": 2,
+      "sequenceIndex": 0,
+      "order": 4,
+      "request": {
+        "method": "GET",
+        "url": "/api/jobs/123/status?_t=1700000005",
+        "headers": {},
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "statusText": "OK",
+        "headers": {
+          "content-type": "application/json",
+          "x-demo-backend": "live"
+        },
+        "body": {
+          "source": "live-backend",
+          "jobId": 123,
+          "status": "pending",
+          "progress": 10,
+          "message": "Queued for processing"
+        },
+        "contentType": "application/json"
+      }
+    },
+    {
+      "signature": "GET::/api/jobs/123/status::null",
+      "recordedAt": "2026-12-18T09:07:35.911Z",
+      "durationMs": 2,
+      "sequenceIndex": 1,
+      "order": 5,
+      "request": {
+        "method": "GET",
+        "url": "/api/jobs/123/status?_t=1700000005",
+        "headers": {},
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "statusText": "OK",
+        "headers": {
+          "content-type": "application/json",
+          "x-demo-backend": "live"
+        },
+        "body": {
+          "source": "live-backend",
+          "jobId": 123,
+          "status": "processing",
+          "progress": 65,
+          "message": "Generating export report"
+        },
+        "contentType": "application/json"
+      }
+    },
+    {
+      "signature": "GET::/api/jobs/123/status::null",
+      "recordedAt": "2026-12-18T09:07:35.911Z",
+      "durationMs": 2,
+      "sequenceIndex": 2,
+      "order": 6,
+      "request": {
+        "method": "GET",
+        "url": "/api/jobs/123/status?_t=1700000005",
+        "headers": {},
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "statusText": "OK",
+        "headers": {
+          "content-type": "application/json",
+          "x-demo-backend": "live"
+        },
+        "body": {
+          "source": "live-backend",
+          "jobId": 123,
+          "status": "completed",
+          "progress": 100,
+          "message": "Export ready",
+          "downloadUrl": "/downloads/report-123.csv"
+        },
+        "contentType": "application/json"
+      }
+    },
+    {
+      "signature": "POST::/api/auth/login?api_key=%5BREDACTED%5D::{\"password\":\"[REDACTED]\",\"username\":\"ada\"}",
+      "recordedAt": "2026-12-18T09:07:35.911Z",
+      "durationMs": 6,
+      "sequenceIndex": 0,
+      "order": 7,
+      "request": {
+        "method": "POST",
+        "url": "/api/auth/login?api_key=%5BREDACTED%5D",
+        "headers": {
+          "content-type": "application/json",
+          "authorization": "[REDACTED]",
+          "x-api-key": "[REDACTED]"
+        },
+        "body": {
+          "username": "ada",
+          "password": "[REDACTED]"
+        }
+      },
+      "response": {
+        "status": 200,
+        "statusText": "OK",
+        "headers": {
+          "content-type": "application/json",
+          "set-cookie": "[REDACTED]",
+          "x-demo-backend": "live"
+        },
+        "body": {
+          "source": "live-backend",
+          "authenticated": true,
+          "username": "ada",
+          "user": {
+            "id": 1,
+            "name": "Ada Lovelace",
+            "role": "Lead Architect"
+          },
+          "accessToken": "[REDACTED]",
+          "refreshToken": "[REDACTED]",
+          "ssn": "[REDACTED]"
+        },
+        "contentType": "application/json"
+      }
+    },
+    {
+      "signature": "GET::/api/users/me::null",
+      "recordedAt": "2026-12-18T09:07:35.911Z",
+      "durationMs": 2,
+      "sequenceIndex": 0,
+      "order": 8,
+      "request": {
+        "method": "GET",
+        "url": "/api/users/me",
+        "headers": {},
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "statusText": "OK",
+        "headers": {
+          "content-type": "application/json",
+          "x-demo-backend": "live"
+        },
+        "body": {
+          "source": "live-backend",
+          "id": 1,
+          "name": "Ada Lovelace",
+          "role": "Lead Architect"
+        },
+        "contentType": "application/json"
+      }
+    },
+    {
+      "signature": "POST::/api/items::{\"title\":\"Stateful Demo Item\"}",
+      "recordedAt": "2026-12-18T09:07:35.912Z",
+      "durationMs": 4,
+      "sequenceIndex": 0,
+      "order": 9,
+      "request": {
+        "method": "POST",
+        "url": "/api/items",
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "title": "Stateful Demo Item"
+        }
+      },
+      "response": {
+        "status": 201,
+        "statusText": "Created",
+        "headers": {
+          "content-type": "application/json",
+          "x-demo-backend": "live"
+        },
+        "body": {
+          "source": "live-backend",
+          "item": {
+            "id": 123,
+            "title": "Stateful Demo Item",
+            "status": "draft"
+          }
+        },
+        "contentType": "application/json"
+      }
+    },
+    {
+      "signature": "GET::/api/items/123::null",
+      "recordedAt": "2026-12-18T09:07:35.912Z",
+      "durationMs": 2,
+      "sequenceIndex": 0,
+      "order": 10,
+      "request": {
+        "method": "GET",
+        "url": "/api/items/123",
+        "headers": {},
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "statusText": "OK",
+        "headers": {
+          "content-type": "application/json",
+          "x-demo-backend": "live"
+        },
+        "body": {
+          "source": "live-backend",
+          "item": {
+            "id": 123,
+            "title": "Stateful Demo Item",
+            "status": "draft"
+          }
+        },
+        "contentType": "application/json"
+      }
+    },
+    {
+      "signature": "PUT::/api/items/123::{\"status\":\"published\",\"title\":\"Stateful Demo Item (Updated)\"}",
+      "recordedAt": "2026-12-18T09:07:35.912Z",
+      "durationMs": 3,
+      "sequenceIndex": 0,
+      "order": 11,
+      "request": {
+        "method": "PUT",
+        "url": "/api/items/123",
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "title": "Stateful Demo Item (Updated)",
+          "status": "published"
+        }
+      },
+      "response": {
+        "status": 200,
+        "statusText": "OK",
+        "headers": {
+          "content-type": "application/json",
+          "x-demo-backend": "live"
+        },
+        "body": {
+          "source": "live-backend",
+          "item": {
+            "id": 123,
+            "title": "Stateful Demo Item (Updated)",
+            "status": "published"
+          }
+        },
+        "contentType": "application/json"
+      }
+    },
+    {
+      "signature": "GET::/api/items/123::null",
+      "recordedAt": "2026-12-18T09:07:35.912Z",
+      "durationMs": 2,
+      "sequenceIndex": 1,
+      "order": 12,
+      "request": {
+        "method": "GET",
+        "url": "/api/items/123",
+        "headers": {},
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "statusText": "OK",
+        "headers": {
+          "content-type": "application/json",
+          "x-demo-backend": "live"
+        },
+        "body": {
+          "source": "live-backend",
+          "item": {
+            "id": 123,
+            "title": "Stateful Demo Item (Updated)",
+            "status": "published"
+          }
+        },
+        "contentType": "application/json"
+      }
+    },
+    {
+      "signature": "DELETE::/api/items/123::null",
+      "recordedAt": "2026-12-18T09:07:35.912Z",
+      "durationMs": 2,
+      "sequenceIndex": 0,
+      "order": 13,
+      "request": {
+        "method": "DELETE",
+        "url": "/api/items/123",
+        "headers": {},
+        "body": null
+      },
+      "response": {
+        "status": 204,
+        "statusText": "No Content",
+        "headers": {
+          "x-demo-backend": "live"
+        },
+        "body": null
+      }
+    },
+    {
+      "signature": "GET::/api/items/123::null",
+      "recordedAt": "2026-12-18T09:07:35.913Z",
+      "durationMs": 2,
+      "sequenceIndex": 2,
+      "order": 14,
+      "request": {
+        "method": "GET",
+        "url": "/api/items/123",
+        "headers": {},
+        "body": null
+      },
+      "response": {
+        "status": 404,
+        "statusText": "Not Found",
+        "headers": {
+          "content-type": "application/json",
+          "x-demo-backend": "live"
+        },
+        "body": {
+          "source": "live-backend",
+          "error": "Item 123 not found"
         },
         "contentType": "application/json"
       }

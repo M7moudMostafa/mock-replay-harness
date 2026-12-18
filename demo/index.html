@@ -3,40 +3,94 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Mock &amp; Replay Harness — Demo</title>
+    <title>Mock &amp; Replay Harness v2.0.0 — Interactive Demo</title>
     <style>
       body {
         font-family: system-ui, -apple-system, sans-serif;
-        max-width: 820px;
-        margin: 2rem auto;
-        padding: 0 1rem;
+        max-width: 960px;
+        margin: 1.5rem auto;
+        padding: 0 1rem 3rem;
         color: #111827;
         background: #f9fafb;
+      }
+      h1 {
+        margin-bottom: 0.25rem;
+      }
+      .subtitle {
+        color: #4b5563;
+        margin-top: 0;
+        margin-bottom: 1.25rem;
+      }
+      h2 {
+        margin: 0 0 0.35rem;
+        font-size: 1.05rem;
+      }
+      .hint {
+        margin: 0 0 0.75rem;
+        font-size: 0.875rem;
+        color: #4b5563;
       }
       .card {
         background: #ffffff;
         border: 1px solid #e5e7eb;
         border-radius: 10px;
-        padding: 1.25rem;
+        padding: 1.15rem 1.25rem;
         margin-bottom: 1rem;
+      }
+      .status-bar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.75rem;
+        justify-content: space-between;
+      }
+      .controls {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.5rem;
+        margin-top: 0.75rem;
       }
       .actions {
         display: flex;
         flex-wrap: wrap;
-        gap: 0.75rem;
-        margin: 1rem 0;
+        gap: 0.5rem;
       }
-      button {
-        padding: 0.6rem 1rem;
+      button,
+      select {
+        padding: 0.5rem 0.85rem;
         border: 1px solid #1f2937;
         border-radius: 6px;
+        font-size: 0.85rem;
+        font-weight: 500;
+      }
+      button {
         background: #111827;
         color: #ffffff;
         cursor: pointer;
-        font-weight: 500;
       }
       button:hover {
         background: #374151;
+      }
+      button.secondary {
+        background: #ffffff;
+        color: #111827;
+        border-color: #d1d5db;
+      }
+      button.secondary:hover {
+        background: #f3f4f6;
+      }
+      button.primary {
+        background: #2563eb;
+        border-color: #2563eb;
+      }
+      button.primary:hover {
+        background: #1d4ed8;
+      }
+      select {
+        background: #ffffff;
+        color: #111827;
+        border-color: #d1d5db;
       }
       pre {
         background: #111827;
@@ -44,34 +98,143 @@
         padding: 1rem;
         border-radius: 8px;
         overflow-x: auto;
-        font-size: 0.875rem;
+        font-size: 0.82rem;
+        max-height: 420px;
+        margin: 0.75rem 0 0;
       }
       .badge {
         display: inline-block;
-        padding: 0.25rem 0.6rem;
+        padding: 0.2rem 0.6rem;
         border-radius: 999px;
-        font-size: 0.8rem;
+        font-size: 0.78rem;
         font-weight: 600;
         background: #dbeafe;
         color: #1e40af;
       }
+      .badge.session {
+        background: #dcfce7;
+        color: #166534;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(420px, 1fr));
+        gap: 1rem;
+      }
     </style>
   </head>
   <body>
-    <h1>Mock &amp; Replay Harness — Vite Demo</h1>
+    <h1>Mock &amp; Replay Harness v2.0.0 — Demo</h1>
+    <p class="subtitle">
+      Test Fetch &amp; XHR replay, Smart Request Matching, Stateful CRUD Sessions, Polling Sequences, and Secret Sanitization.
+    </p>
+
     <div class="card">
-      <div>
-        Active Mode: <span id="mode-badge" class="badge">loading...</span>
-        &nbsp;|&nbsp;
-        Stats: <span id="stats-text">-</span>
+      <div class="status-bar">
+        <div>
+          Mode: <span id="mode-badge" class="badge">loading...</span>
+          &nbsp; Session: <span id="session-badge" class="badge session">default</span>
+          &nbsp;|&nbsp;
+          <span id="stats-text">-</span>
+        </div>
       </div>
-      <div class="actions">
-        <button id="btn-fetch-users">GET /api/users (Fetch)</button>
-        <button id="btn-xhr-projects">GET /api/projects (XHR)</button>
-        <button id="btn-post-project">POST /api/projects (Fetch)</button>
+      <div class="controls">
+        <label>
+          Switch Mode:
+          <select id="select-mode">
+            <option value="replay">replay</option>
+            <option value="record">record</option>
+            <option value="auto">auto</option>
+            <option value="passthrough">passthrough</option>
+          </select>
+        </label>
+        <label>
+          Active Session:
+          <select id="select-session">
+            <option value="default">default</option>
+            <option value="session-a">session-a</option>
+            <option value="session-b">session-b</option>
+          </select>
+        </label>
+        <button id="btn-reset-session" class="secondary">Reset Active Session</button>
+        <button id="btn-reset-sequence" class="secondary">Reset Sequences</button>
+        <button id="btn-show-history" class="secondary">Show Session History</button>
+        <button id="btn-inspect-fixtures" class="secondary">Inspect Persisted Fixtures</button>
       </div>
-      <pre id="output">Click a button above to trigger a Fetch or XHR request.</pre>
     </div>
+
+    <div class="grid">
+      <div class="card">
+        <h2>1. Core Fetch &amp; XHR (v1.x)</h2>
+        <p class="hint">Records and replays standard Fetch &amp; XMLHttpRequest calls.</p>
+        <div class="actions">
+          <button id="btn-fetch-users">GET /api/users (Fetch)</button>
+          <button id="btn-xhr-projects">GET /api/projects (XHR)</button>
+          <button id="btn-post-project">POST /api/projects (Fetch)</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>2. Smart Request Matching (v2.0.0)</h2>
+        <p class="hint">
+          Every click sends a new random UUID, nonce, timestamp, <code>X-Request-Id</code>,
+          <code>metadata.generatedAt</code>, and flipped JSON key order — yet matches deterministically.
+        </p>
+        <div class="actions">
+          <button id="btn-smart-match" class="primary">
+            POST /api/analytics/events/&lt;UUID&gt; (Dynamic Fields)
+          </button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>3. Request Sequencing &amp; Polling (v2.0.0)</h2>
+        <p class="hint">
+          Click repeatedly to progress through <code>pending</code> → <code>processing</code> →
+          <code>completed</code> → <code>completed</code> (<code>repeat-last</code>).
+        </p>
+        <div class="actions">
+          <button id="btn-poll-job" class="primary">Poll GET /api/jobs/123/status</button>
+          <button id="btn-compare-sessions" class="secondary">
+            Compare Isolated Sessions (A vs B)
+          </button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>4. Secret Sanitization (v2.0.0)</h2>
+        <p class="hint">
+          Sends <code>Authorization: Bearer</code>, <code>X-API-Key</code>, <code>password</code>,
+          <code>api_key</code> query param, and receives tokens, cookie &amp; custom <code>ssn</code>.
+          Compares live response vs sanitized fixture.
+        </p>
+        <div class="actions">
+          <button id="btn-sanitization" class="primary">
+            POST /api/auth/login (Inspect Redaction)
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>5. Stateful Replay &amp; CRUD Workflow (v2.0.0)</h2>
+      <p class="hint">
+        Run step-by-step or all at once: Login → Me → Create → Read (draft) → Update → Read (published) → Delete → Read (404).
+      </p>
+      <div class="actions">
+        <button id="btn-crud-all" class="primary">Run Full Auth + CRUD Workflow</button>
+        <button id="btn-crud-me" class="secondary">GET /api/users/me</button>
+        <button id="btn-crud-create" class="secondary">POST /api/items</button>
+        <button id="btn-crud-read" class="secondary">GET /api/items/123</button>
+        <button id="btn-crud-update" class="secondary">PUT /api/items/123</button>
+        <button id="btn-crud-delete" class="secondary">DELETE /api/items/123</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Live Output</h2>
+      <pre id="output">Click any button above to test Mock &amp; Replay Harness v2.0.0.</pre>
+    </div>
+
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>

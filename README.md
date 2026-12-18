@@ -547,7 +547,21 @@ See the complete step-by-step guide in [`MIGRATION.md`](./MIGRATION.md).
 
 ## Demo Application
 
-A complete Vite + Node REST demo is included in [`demo/`](./demo/README.md) demonstrating recording against a live backend, stopping the backend, and continuing offline in replay mode.
+A complete interactive Vite + Node REST demo is included in [`demo/`](./demo/README.md) with pre-recorded, sanitized v2.0.0 fixtures (`demo/fixtures/demo-session.json`) so you can immediately try every capability offline or re-record live:
+
+- **Core Fetch & XHR (v1.x)** — Record and replay `fetch` and `XMLHttpRequest` requests offline.
+- **Smart Request Matching** — Sends a new random UUID, nonce, timestamp, `X-Request-Id`, nested `metadata.generatedAt`, and flipped JSON key order on every click while matching deterministically.
+- **Request Sequencing & Polling** — Polls `GET /api/jobs/123/status` through `pending` → `processing` → `completed` → `completed` (`repeat-last`), with sequence reset and isolated `session-a` vs `session-b` comparison.
+- **Automatic Secret Sanitization** — Sends `Authorization: Bearer`, `X-API-Key`, `password`, and `api_key` query params and compares the response against the `[REDACTED]` fixture persisted on disk.
+- **Stateful Auth + CRUD Workflow** — Runs `Login` → `Me` → `Create` → `Read (draft)` → `Update` → `Read (published)` → `Delete (204)` → `Read (404)` with runtime mode/session switching and session history inspection.
+
+```bash
+cd demo
+npm install
+npm run dev:replay
+```
+
+Open `http://localhost:5173` to test immediately with zero backend running, or run `npm run backend` alongside `npm run dev:record` to record fresh fixtures.
 
 ---
 
