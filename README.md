@@ -3,19 +3,32 @@
 [![npm version](https://img.shields.io/npm/v/mock-replay-harness.svg)](https://www.npmjs.com/package/mock-replay-harness)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 
-A developer-focused **Mock & Replay Harness** that automatically records and replays real HTTP/REST requests and responses, allowing frontend developers to work offline without depending on live backend services or unstable staging environments.
+A developer-focused **Mock & Replay Harness** that automatically records and replays real HTTP/REST requests and responses — now evolved in **v2.0.0** into an intelligent, deterministic, stateful, and security-conscious API simulation engine for offline frontend development and testing.
 
-## Features
+## Highlights in v2.0.0
 
-- **Core Recording & Replay Engine** — Coordinate `record`, `replay`, `auto`, and `passthrough` modes with runtime stats and lifecycle hooks.
-- **Automatic `fetch` Interception** — Intercepts `string`, `URL`, and `Request` inputs, JSON/text/204 responses, and response headers.
-- **Automatic `XMLHttpRequest` Interception** — Full XHR lifecycle emulation (`readyState`, `status`, `responseText`, `response`, `onload`, `onloadend`, `onerror`, headers) for libraries like Axios and legacy XHR clients.
-- **Deterministic HTTP Request Matching** — Sorts JSON body keys and query parameters, strips volatile fields (`timestamp`, `_t`), supports optional header matching, and allows custom matchers.
-- **Automatic Sensitive Data Redaction** — Recursively redacts secrets (`Authorization`, `Cookie`, `token`, `password`, `apiKey`, etc.) before writing fixtures to disk.
-- **Local Filesystem Persistence** — Atomic JSON fixture storage with schema versioning (`FixtureStore`).
-- **Zero-Config Vite Plugin** — Auto-installs Fetch & XHR interceptors, persists recordings via Vite dev middleware, and injects fixtures on startup.
-- **Strict Offline Replay Guarantee** — In `replay` mode, zero real backend requests are ever sent; unrecorded requests fail fast with `MockReplayMissError`.
-- **Pure JavaScript (ESM) & Zero Runtime Dependencies** — Ships clean native ES modules with no build step and no external runtime dependencies.
+- **Smart Request Matching** — Configurable request normalization supporting `ignoreQueryParams`, `ignoreHeaders`, `ignoreBodyFields`, nested JSON `ignorePaths` (`$.metadata.generatedAt`, `$.items[*].id`), opt-in `ignoreUuids`, `ignoreTimestamps`, `ignoreNonces`, custom `ignorePatterns`, and strict `exact: true` mode.
+- **Stateful Replay Engine** — Session-based replay manager (`createSession`, `resetSession`, `setActiveSession`, `getSessionHistory`) with isolated sessions, per-endpoint sequence tracking, CRUD workflow reproduction, and zero global mutable state.
+- **Request Sequencing & Polling Support** — Preserves recording order for repeated requests to the same endpoint (`pending` → `processing` → `completed`), supports configurable exhaustion policies (`"repeat-last"`, `"cycle"`, `"error"`, `"fallback"`), and per-endpoint or full sequence reset.
+- **Automatic Secret & Sensitive Data Sanitization** — Security-first redaction of Authorization headers, Bearer/Basic tokens, JWTs, access/refresh tokens, API keys, passwords, cookies, session IDs, sensitive query params, JSON string bodies, and custom fields/paths/patterns — guaranteed never written to fixture files and never mutating live requests or responses.
+- **v1.x Foundation Preserved** — Automatic `fetch` and `XMLHttpRequest` interception, local filesystem persistence (`FixtureStore`), zero-config Vite dev plugin, CLI tooling, pure JavaScript (ESM), and zero runtime dependencies.
+
+---
+
+## Table of Contents
+
+1. [Installation](#installation)
+2. [Quick Start](#quick-start)
+3. [Recording and Replay Modes](#recording-and-replay-modes)
+4. [Smart Request Matching](#smart-request-matching)
+5. [Stateful Replay](#stateful-replay)
+6. [Request Sequencing & Polling](#request-sequencing--polling)
+7. [Automatic Secret Sanitization](#automatic-secret-sanitization)
+8. [Configuration Reference](#configuration-reference)
+9. [API Reference](#api-reference)
+10. [CLI](#cli)
+11. [Troubleshooting](#troubleshooting)
+12. [Migration Guide (v1.x → v2.0.0)](#migration-guide-v1x--v200)
 
 ---
 
@@ -25,11 +38,13 @@ A developer-focused **Mock & Replay Harness** that automatically records and rep
 npm install -D mock-replay-harness
 ```
 
+Requires **Node.js >= 18.0.0**. Vite (`>= 4.0.0`) is an optional peer dependency required only if you use `mock-replay-harness/vite`.
+
 ---
 
-## Quick Start with Vite
+## Quick Start
 
-### 1. Add the Vite plugin (`vite.config.js`)
+### With Vite (`vite.config.js`)
 
 ```js
 import { defineConfig } from "vite";
@@ -40,7 +55,16 @@ export default defineConfig({
     mockReplayVitePlugin({
       mode: process.env.MOCK_REPLAY_MODE || "replay",
       fixtureFile: "fixtures/mock-replay-session.json",
-      include: ["/api"]
+      include: ["/api"],
+      matching: {
+        ignoreQueryParams: ["timestamp", "nonce", "_t"],
+        ignoreBodyFields: ["timestamp", "requestId"],
+        ignorePaths: ["$.metadata.generatedAt"]
+      },
+      sequencing: {
+        enabled: true,
+        onExhausted: "repeat-last"
+      }
     })
   ],
   server: {
@@ -51,41 +75,23 @@ export default defineConfig({
 });
 ```
 
-### 2. Record against your live backend
+#### 1. Record against your live backend
 
 ```bash
 MOCK_REPLAY_MODE=record npm run dev
 ```
 
-Use your application normally. All matching `fetch` and `XMLHttpRequest` calls are recorded and saved to `fixtures/mock-replay-session.json` with sensitive fields automatically redacted.
+Interact with your app normally. All matching `fetch` and `XMLHttpRequest` calls are recorded in order and saved to `fixtures/mock-replay-session.json` with sensitive values automatically redacted.
 
-### 3. Stop your backend and replay offline
-
-Stop your backend server, then start Vite in replay mode:
+#### 2. Stop your backend and replay offline
 
 ```bash
 MOCK_REPLAY_MODE=replay npm run dev
 ```
 
-Your frontend continues working with the recorded responses. Every replayed response includes the `x-mock-replay-harness: hit` header, and **zero** requests are sent to the backend.
+Your frontend runs completely offline using the recorded fixtures. Every replayed response includes `x-mock-replay-harness: hit`, and **zero** real backend requests are sent.
 
----
-
-## Execution Modes
-
-| Mode | Behavior |
-| --- | --- |
-| `"record"` | Sends real HTTP requests to the backend and persists every response to fixtures. |
-| `"replay"` | Serves responses exclusively from recorded fixtures. Never makes real backend requests; throws `MockReplayMissError` (Fetch) or emits `error` (XHR) on miss. |
-| `"strict"` | Alias for `"replay"`. |
-| `"auto"` | Replays from fixtures when a match exists; otherwise sends a real request and records the response. |
-| `"passthrough"` | Bypasses interception and forwards all requests directly to the network. |
-
----
-
-## Programmatic Browser API (`mock-replay-harness/browser`)
-
-Use `installHarness` directly in browser apps, Storybook, or test suites:
+### Programmatic Browser / Test Setup
 
 ```js
 import { installHarness } from "mock-replay-harness/browser";
@@ -93,96 +99,419 @@ import { installHarness } from "mock-replay-harness/browser";
 const harness = installHarness({
   mode: "replay",
   fixtures: recordedFixtures,
-  include: ["/api"],
-  ignoreFields: ["timestamp", "_t"],
-  ignoreQueryParams: ["_t"],
-  matchHeaders: ["accept-language"],
-  replayDelayMs: 0,
-  onRecord: async (entry) => {
-    console.log("Recorded:", entry.signature);
-  },
-  onReplay: (entry) => {
-    console.log("Replayed:", entry.signature);
-  }
+  include: ["/api"]
 });
 
-// Inspect runtime state
-console.log(harness.getStats()); // { hits, misses, recorded, passthrough }
-harness.setMode("record");
+// Run your application or test assertions...
+const res = await fetch("/api/users");
+
+// Reset session state between tests for deterministic replay
+harness.resetSession();
 
 // Restore native window.fetch and window.XMLHttpRequest
 harness.uninstall();
 ```
 
-You can also install interceptors individually using `installFetchHarness(options)` or `installXHRHarness(options)`.
+---
+
+## Recording and Replay Modes
+
+| Mode | Behavior |
+| --- | --- |
+| `"record"` | Sends real HTTP requests to the backend and persists sanitized responses (preserving sequence order when `sequencing.enabled` is `true`). |
+| `"replay"` | Serves responses exclusively from recorded fixtures. Never sends real backend requests; throws `MockReplayMissError` (Fetch) or emits `error` (XHR) on miss. |
+| `"strict"` | Alias for `"replay"`. |
+| `"auto"` | Replays from fixtures when a match exists; otherwise sends a real request and records the response. |
+| `"passthrough"` | Bypasses interception and forwards all requests directly to the network. |
+
+You can switch modes at runtime using `harness.setMode("record")` or `engine.setMode("replay")`.
 
 ---
 
-## Core API (`mock-replay-harness/core`)
+## Smart Request Matching
+
+Configure deterministic request normalization under the `matching` option. Original requests are never mutated, and dynamic values such as UUIDs or arbitrary timestamps are **not** ignored automatically unless explicitly configured — preventing false-positive matches.
 
 ```js
-import {
-  FixtureStore,
-  MockReplayEngine,
-  buildRequestSignature,
-  normalizeUrl,
-  scrubObject
-} from "mock-replay-harness/core";
+import { installHarness } from "mock-replay-harness/browser";
 
-// Deterministic signature generation
-const signature = buildRequestSignature(
-  {
-    method: "POST",
-    url: "/api/orders?b=2&a=1&_t=999",
-    body: { z: 1, a: 2, timestamp: 1700000000 }
-  },
-  { ignoreFields: ["timestamp"], ignoreQueryParams: ["_t"] }
-);
-// => 'POST::/api/orders?a=1&b=2::{"a":2,"z":1}'
-
-// Local filesystem persistence
-const store = new FixtureStore("./fixtures/session.json");
-store.save(entry);
-const found = store.find(signature);
-```
-
----
-
-## Vite Plugin Options (`mock-replay-harness/vite`)
-
-```js
-mockReplayVitePlugin({
-  mode: "replay",                         // "record" | "replay" | "auto" | "passthrough" | "strict"
-  fixtureFile: "fixtures/session.json",   // Local fixture JSON path
-  endpoint: "/__mock_replay",             // Vite dev server middleware base route
-  include: ["/api"],                      // URL prefixes/substrings to intercept
-  exclude: ["/__health"],                 // Additional URL prefixes/substrings to ignore
-  ignoreFields: ["timestamp", "_t"],      // JSON body keys ignored during matching
-  ignoreQueryParams: ["_t", "timestamp"], // Query params ignored during matching
-  matchHeaders: [],                       // Request headers included in signature matching
-  redactKeys: ["authorization", "token"], // Keys redacted from recorded fixtures
-  replayDelayMs: 0,                       // Artificial latency (ms) on replay
-  autoInstall: true,                      // Auto-inject browser interceptors in index.html
-  interceptFetch: true,                   // Intercept window.fetch
-  interceptXHR: true,                     // Intercept window.XMLHttpRequest
-  enabled: true                           // Toggle plugin completely
+const harness = installHarness({
+  mode: "replay",
+  fixtures,
+  matching: {
+    ignoreQueryParams: ["timestamp", "nonce", "_t"],
+    ignoreHeaders: ["x-request-id", "x-trace-id"],
+    matchHeaders: ["accept-language", "x-tenant-id"],
+    ignoreBodyFields: ["timestamp", "requestId"],
+    ignorePaths: [
+      "$.metadata.generatedAt",
+      "$.items[*].ephemeralId"
+    ],
+    ignoreUuids: true,
+    ignoreTimestamps: true,
+    ignoreNonces: true,
+    normalizeTrailingSlash: true
+  }
 });
 ```
 
-### Dev Server Endpoints
+### Nested JSON Paths (`ignorePaths`)
 
-When running Vite in development, the plugin exposes:
+Supported path syntax:
+- Dot notation: `"$.metadata.generatedAt"` (or `"metadata.generatedAt"`)
+- Array wildcard: `"$.items[*].id"` or `"$.items[].id"`
+- Specific array index: `"$.audit[0].traceId"`
+- Recursive descent: `"$..correlationId"`
+- Bracket-quoted keys: `"$.data['x.y']"`
 
-- `POST /__mock_replay/record` — Persist a recorded fixture entry to disk.
+### Matching Headers with `matchHeaders` and `ignoreHeaders`
+
+- By default (`matchHeaders: []`), volatile browser headers do not affect request matching.
+- Set `matchHeaders: ["accept-language", "x-tenant"]` to match only specific headers.
+- Set `matchHeaders: "all"` combined with `ignoreHeaders: ["x-request-id"]` to match all headers except ignored ones.
+
+### Exact-Match Mode
+
+Disable all query/body normalization, key sorting, and field stripping with `exact: true`:
+
+```js
+const harness = installHarness({
+  mode: "replay",
+  fixtures,
+  matching: {
+    exact: true
+  }
+});
+```
+
+---
+
+## Stateful Replay
+
+The stateful replay engine tracks session-scoped state so multi-step workflows (authentication followed by CRUD operations) reproduce deterministically without global mutable state.
+
+### Full Auth + CRUD Workflow Example
+
+```js
+import { installHarness } from "mock-replay-harness/browser";
+
+const harness = installHarness({
+  mode: "replay",
+  fixtures: recordedCrudFixtures
+});
+
+// 1. Login
+await fetch("/api/auth/login", {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({ email: "alice@example.com", password: "secret" })
+});
+
+// 2. Fetch authenticated user
+const me = await (await fetch("/api/users/me")).json();
+
+// 3. Create user
+await fetch("/api/users", {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({ name: "Bob" })
+});
+
+// 4. Read created user -> { id: 123, name: "Bob" }
+const created = await (await fetch("/api/users/123")).json();
+
+// 5. Update user
+await fetch("/api/users/123", {
+  method: "PUT",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({ name: "Robert" })
+});
+
+// 6. Read updated user -> { id: 123, name: "Robert" }
+const updated = await (await fetch("/api/users/123")).json();
+
+// 7. Delete user -> 204
+await fetch("/api/users/123", { method: "DELETE" });
+
+// 8. Inspect recorded replay history
+console.log(harness.getSessionHistory());
+
+// 9. Reset session for the next deterministic test run
+harness.resetSession();
+```
+
+### Independent Isolated Sessions
+
+Run multiple concurrent workflows against the same engine without state leakage:
+
+```js
+import { MockReplayEngine } from "mock-replay-harness/core";
+
+const engine = new MockReplayEngine({
+  mode: "replay",
+  fixtures: recordedFixtures
+});
+
+const sessionA = engine.createSession("user-a");
+const sessionB = engine.createSession("user-b");
+
+// Each session advances its own sequence cursors and history independently
+const firstA = sessionA.findMatch({ method: "GET", url: "/api/cart" });
+const secondA = sessionA.findMatch({ method: "GET", url: "/api/cart" });
+
+// sessionB still starts from step 0
+const firstB = sessionB.findMatch({ method: "GET", url: "/api/cart" });
+
+// Reset only sessionA
+sessionA.reset();
+```
+
+You can also route HTTP requests to isolated sessions automatically via a request header:
+
+```js
+const harness = installHarness({
+  mode: "replay",
+  fixtures,
+  stateful: {
+    sessionHeader: "x-replay-session"
+  }
+});
+
+await fetch("/api/cart", { headers: { "x-replay-session": "test-1" } });
+await fetch("/api/cart", { headers: { "x-replay-session": "test-2" } });
+```
+
+---
+
+## Request Sequencing & Polling
+
+When an endpoint is called repeatedly during recording (such as background job polling or repeated reads after writes), Mock & Replay Harness preserves every response in order (`sequenceIndex: 0, 1, 2, ...`).
+
+### Polling Example
+
+```js
+import { installHarness } from "mock-replay-harness/browser";
+
+const harness = installHarness({
+  mode: "replay",
+  fixtures: recordedPollingFixtures,
+  sequencing: {
+    enabled: true,
+    onExhausted: "repeat-last" // "repeat-last" | "cycle" | "error" | "fallback"
+  }
+});
+
+const poll1 = await (await fetch("/api/jobs/123/status")).json(); // { status: "pending" }
+const poll2 = await (await fetch("/api/jobs/123/status")).json(); // { status: "processing" }
+const poll3 = await (await fetch("/api/jobs/123/status")).json(); // { status: "completed" }
+const poll4 = await (await fetch("/api/jobs/123/status")).json(); // { status: "completed" } (repeat-last)
+
+// Reset sequence counters to replay from "pending" again
+harness.resetSequence();
+```
+
+### Sequence Exhaustion Strategies (`sequencing.onExhausted`)
+
+| Strategy | Behavior after all recorded responses for a signature are consumed |
+| --- | --- |
+| `"repeat-last"` *(default)* | Replays the final recorded response indefinitely (ideal for polling terminal states and v1 single-fixture compatibility). |
+| `"cycle"` | Loops back to index `0` and replays the sequence cyclically. |
+| `"error"` | Fails with `MockReplaySequenceExhaustedError` (a subclass of `MockReplayMissError`). |
+| `"fallback"` | Returns `sequencing.fallbackResponse` (static response object or `(request, context) => response` function). |
+
+### Fallback Example
+
+```js
+const engine = new MockReplayEngine({
+  mode: "replay",
+  fixtures,
+  sequencing: {
+    enabled: true,
+    onExhausted: "fallback",
+    fallbackResponse: (req, ctx) => ({
+      status: 200,
+      headers: { "content-type": "application/json" },
+      body: { status: "completed", pollCount: ctx.occurrence }
+    })
+  }
+});
+```
+
+---
+
+## Automatic Secret Sanitization
+
+Sanitization is **enabled by default** and runs before fixtures are stored in memory, before signatures are computed, and before fixtures are persisted to disk (both in `MockReplayEngine` and as defense-in-depth in the Vite dev middleware). Original application requests and responses are never mutated.
+
+### What Is Sanitized Automatically
+
+- **Headers**: `Authorization`, `Proxy-Authorization`, `Cookie`, `Set-Cookie`, `X-API-Key`, `API-Key`, `X-Auth-Token`, `X-Access-Token`, `X-Refresh-Token`, `X-Session-Id`, `X-Session-Token`, `X-CSRF-Token`, `X-XSRF-Token`.
+- **Body & Query Fields** (case-insensitive, nested objects/arrays & JSON strings): `password`, `passwd`, `pwd`, `currentPassword`, `newPassword`, `confirmPassword`, `secret`, `clientSecret`, `privateKey`, `token`, `accessToken`, `access_token`, `refreshToken`, `refresh_token`, `idToken`, `authToken`, `apiKey`, `api_key`, `sessionId`, `session_id`, `sessionToken`, `sid`, `cookie`, `cookies`, `credentials`, and more.
+- **Embedded Secret Values**: `Bearer <token>`, `Basic <base64>`, and JWT (`eyJ...`) strings in headers, bodies, and query values.
+- **Request Signatures**: Request signatures are computed from sanitized inputs so secrets never leak into fixture `signature` fields on disk.
+
+### Custom Sanitization Rules
+
+```js
+import { installHarness } from "mock-replay-harness/browser";
+
+const harness = installHarness({
+  mode: "record",
+  sanitization: {
+    enabled: true,
+    replacement: "[REDACTED]",
+    fields: ["ssn", "creditCard", "taxId"],
+    headers: ["x-internal-token"],
+    paths: ["$.billing.cvv", "$.accounts[*].pin"],
+    patterns: [
+      { pattern: /sk_live_[A-Za-z0-9]+/g, replacement: "[STRIPE_KEY]" },
+      /\b\d{3}-\d{2}-\d{4}\b/
+    ]
+  }
+});
+```
+
+### Security Limitations & Considerations
+
+- **Security over secret replay fidelity**: Sensitive values in recorded responses (such as `accessToken` or `Set-Cookie`) are replaced with `"[REDACTED]"` on disk. If your frontend decodes JWT claims locally during offline replay, either handle placeholder tokens in dev/test mode or provide a non-sensitive mock fixture.
+- **Custom/domain-specific secret names**: While common credential keys and Bearer/Basic/JWT formats are covered out of the box, proprietary field names (e.g., `customerPin`, `bankRoutingNumber`) or custom token prefixes should be added via `sanitization.fields`, `sanitization.paths`, or `sanitization.patterns`.
+- **Binary / opaque payloads**: Sanitization operates on headers, URLs, JSON objects/arrays, JSON strings, and text strings; binary formats (e.g., protobuf, encrypted blobs) are not inspected.
+- **URL path secrets**: Sensitive query parameters (`?api_key=...`) are redacted automatically, whereas secrets embedded directly in URL path segments should be redacted via `sanitization.patterns`.
+
+---
+
+## Configuration Reference
+
+All options work consistently across `new MockReplayEngine(options)`, `installHarness(options)`, `installFetchHarness(options)`, `installXHRHarness(options)`, and `mockReplayVitePlugin(options)`. Invalid configuration throws `MockReplayConfigError`.
+
+```js
+{
+  // Execution mode: "record" | "replay" | "strict" | "auto" | "passthrough"
+  mode: "replay",
+
+  // Initial fixtures (Array or { schemaVersion, fixtures })
+  fixtures: [],
+
+  // Base URL used to normalize relative vs same-origin URLs
+  baseUrl: undefined,
+
+  // URL filters (string substrings/prefixes or RegExp)
+  include: ["/api"],
+  exclude: ["/__health"],
+
+  // Artificial replay latency in milliseconds
+  replayDelayMs: 0,
+
+  // Lifecycle hooks
+  onRecord: async (entry) => {},
+  onReplay: (entry, meta) => {},
+  onMiss: (signature, request, meta) => {},
+
+  // Optional custom signature function (overrides default matcher)
+  matchFn: undefined,
+
+  // Smart Request Matching (v2)
+  matching: {
+    exact: false,
+    ignoreQueryParams: ["_t", "timestamp"],
+    ignoreBodyFields: ["timestamp", "_t"],
+    ignoreHeaders: [],
+    matchHeaders: [],           // string[] or "all"
+    ignorePaths: [],            // e.g. ["$.metadata.generatedAt"]
+    ignoreUuids: false,
+    ignoreTimestamps: false,
+    ignoreNonces: false,
+    normalizeTrailingSlash: false,
+    ignorePatterns: []          // RegExp[] or { pattern, placeholder }[]
+  },
+
+  // Request Sequencing & Polling (v2)
+  sequencing: {
+    enabled: true,
+    onExhausted: "repeat-last", // "repeat-last" | "cycle" | "error" | "fallback"
+    fallbackResponse: null      // Response object or (req, ctx) => Response object
+  },
+
+  // Stateful Replay & Sessions (v2)
+  stateful: {
+    enabled: true,
+    isolateSessions: true,
+    recordHistory: true,
+    defaultSessionId: "default",
+    sessionHeader: null         // Optional request header name for session routing
+  },
+
+  // Automatic Secret Sanitization (v2)
+  sanitization: {
+    enabled: true,
+    replacement: "[REDACTED]",
+    replaceDefaults: false,
+    fields: [],                 // Additional sensitive JSON/query field names
+    headers: [],                // Additional sensitive header names
+    paths: [],                  // Sensitive JSON paths to redact
+    patterns: [],               // Custom RegExp or { pattern, replacement } rules
+    detectBuiltInPatterns: true,
+    sanitizeHeaders: true,
+    sanitizeBodies: true,
+    sanitizeUrlQueryParams: true,
+    sanitizeJsonStrings: true
+  }
+}
+```
+
+### Vite Plugin-Specific Options (`mock-replay-harness/vite`)
+
+In addition to all options above:
+
+| Option | Default | Description |
+| --- | --- | --- |
+| `fixtureFile` | `"fixtures/mock-replay-session.json"` | Path to local JSON fixture file (relative to Vite root). |
+| `endpoint` | `"/__mock_replay"` | Base path for Vite dev server middleware endpoints. |
+| `autoInstall` | `true` | Automatically inject browser interceptors into `index.html`. |
+| `interceptFetch` | `true` | Intercept `window.fetch`. |
+| `interceptXHR` | `true` | Intercept `window.XMLHttpRequest`. |
+| `enabled` | `true` | Enable or disable the plugin completely. |
+
+#### Vite Dev Server Endpoints
+
+- `POST /__mock_replay/record` — Sanitize and persist a recorded fixture entry to disk.
 - `GET /__mock_replay/fixtures` — Retrieve the current fixture file contents.
 - `DELETE /__mock_replay/fixtures` / `POST /__mock_replay/clear` — Clear all recorded fixtures.
-- `GET /__mock_replay/status` — Inspect active mode, fixture file path, and total fixture count.
+- `GET /__mock_replay/status` — Inspect mode, fixture file path, total fixtures, and active v2 capabilities.
+
+---
+
+## API Reference
+
+### Package Exports
+
+| Entry Point | Environment | Key Exports |
+| --- | --- | --- |
+| `mock-replay-harness` | Node / Browser (conditional) | Full API in Node; browser-safe API in browsers |
+| `mock-replay-harness/core` | Node / Universal | `MockReplayEngine`, `FixtureStore`, `buildRequestSignature`, `normalizeUrl`, `normalizeRequest`, `createRequestMatcher`, `createSanitizer`, `sanitizeValue`, `scrubObject`, `normalizeHeaders`, `normalizeConfig`, `MockReplayMissError`, `MockReplaySequenceExhaustedError`, `MockReplayConfigError` |
+| `mock-replay-harness/browser` | Browser (zero Node imports) | `installHarness`, `installFetchHarness`, `installXHRHarness`, plus all browser-safe core exports |
+| `mock-replay-harness/vite` | Node (Vite) | `mockReplayVitePlugin`, `mockReplayHarness`, `FixtureStore` |
+
+### `MockReplayEngine` & `installHarness` Controller Methods
+
+- `getMode()` / `setMode(mode)` — Get or switch active mode at runtime.
+- `findMatch(request, { sessionId }?)` — Match a request in the active or specified session.
+- `record(request, response, durationMs?, { sessionId }?)` — Sanitize and record an interaction.
+- `loadFixtures(fixtures)` / `getFixtures(options?)` / `getFixtureSequence(signature, options?)` / `clearFixtures()`
+- `createSession(sessionId?, options?)` — Create or get an isolated session handle (`findMatch`, `record`, `reset`, `resetSequence`, `getHistory`, `getStats`, `getState`, `setState`, `deleteState`).
+- `getSession(sessionId)` / `getActiveSession()` / `getActiveSessionId()` / `setActiveSession(sessionId)` / `listSessions()` / `deleteSession(sessionId)`
+- `resetSession(sessionId?)` — Reset cursors, history, state, and stats for a session.
+- `resetSequence(signature?, sessionId?)` — Reset sequence cursor for one signature or all signatures in a session.
+- `resetAllSessions()` — Reset all sessions.
+- `getSessionHistory(sessionId?)` — Inspect ordered replay/record/miss steps.
+- `getStats()` / `resetStats()` — Aggregate hit/miss/recorded/passthrough counts.
+- `uninstall()` *(on `installHarness` controller)* — Restore native `fetch` and `XMLHttpRequest`.
 
 ---
 
 ## CLI
 
-Inspect, validate, or clear local fixture files from the terminal:
+Inspect, gather statistics, validate, or clear local fixture files from the terminal:
 
 ```bash
 npx mock-replay-harness inspect fixtures/mock-replay-session.json
@@ -193,20 +522,32 @@ npx mock-replay-harness clear fixtures/mock-replay-session.json
 
 ---
 
-## Demo Application
+## Troubleshooting
 
-A complete Vite + Node REST demo is included in [`demo/`](./demo/README.md) demonstrating recording against a live backend, stopping the backend, and continuing offline in replay mode.
+- **Replay misses on requests with dynamic fields (UUIDs, timestamps, nonces)**
+  Enable explicit rules under `matching`, such as `ignoreQueryParams`, `ignoreBodyFields`, `ignorePaths`, `ignoreUuids: true`, `ignoreTimestamps: true`, or `ignoreNonces: true`. Inspect the `signature` shown in `MockReplayMissError` to see the exact normalized request key.
+- **Polling endpoint keeps returning the final response in a second test run**
+  Call `harness.resetSession()` or `harness.resetSequence()` in `beforeEach` / `afterEach` to reset replay cursors between tests.
+- **Sequence exhausted throws `MockReplaySequenceExhaustedError`**
+  This occurs when `sequencing.onExhausted` is set to `"error"` and more requests arrive than were recorded. Record additional occurrences or switch `onExhausted` to `"repeat-last"`, `"cycle"`, or `"fallback"`.
+- **Expected a secret token in a replayed response body**
+  By default, sensitive fields are redacted to `"[REDACTED]"` before writing to disk. Security takes priority over preserving raw credentials; adjust your test setup to accept redacted tokens or customize `sanitization` rules carefully for non-secret fields.
+- **Invalid configuration error at startup**
+  v2 validates options eagerly and throws `MockReplayConfigError` with the offending field name. Check option types against the [Configuration Reference](#configuration-reference).
 
 ---
 
-## Package Exports
+## Migration Guide (v1.x → v2.0.0)
 
-| Entry Point | Environment | Exports |
-| --- | --- | --- |
-| `mock-replay-harness` | Node / Browser (conditional) | Full API in Node; browser-safe API in browsers |
-| `mock-replay-harness/core` | Node / Universal | `MockReplayEngine`, `FixtureStore`, `buildRequestSignature`, `normalizeUrl`, `scrubObject`, `MockReplayMissError` |
-| `mock-replay-harness/browser` | Browser (zero Node imports) | `installHarness`, `installFetchHarness`, `installXHRHarness`, `MockReplayEngine`, matcher & scrubber |
-| `mock-replay-harness/vite` | Node (Vite) | `mockReplayVitePlugin`, `mockReplayHarness`, `FixtureStore` |
+v2.0.0 is designed for smooth upgrading — existing v1.x fixture files, `installHarness`, `mockReplayVitePlugin`, `FixtureStore`, and top-level options (`ignoreFields`, `ignoreQueryParams`, `matchHeaders`, `redactKeys`) continue to work.
+
+See the complete step-by-step guide in [`MIGRATION.md`](./MIGRATION.md).
+
+---
+
+## Demo Application
+
+A complete Vite + Node REST demo is included in [`demo/`](./demo/README.md) demonstrating recording against a live backend, stopping the backend, and continuing offline in replay mode.
 
 ---
 

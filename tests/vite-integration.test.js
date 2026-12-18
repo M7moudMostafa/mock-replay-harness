@@ -182,4 +182,99 @@ describe("Vite Plugin Integration (Record -> Persist -> Stop Backend -> Replay)"
       uninstallReplay();
     }
   });
+
+  it("persists sequenced polling fixtures and enforces server-side sanitization in Vite middleware (v2.0.0)", async () => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "mrh-vite-v2-"));
+    cleanupTasks.push(() => fs.rmSync(tmpRoot, { recursive: true, force: true }));
+
+    fs.writeFileSync(
+      path.join(tmpRoot, "index.html"),
+      `<!doctype html><html><head><title>v2 Test</title></head><body></body></html>`,
+      "utf-8"
+    );
+
+    const fixtureRelPath = "fixtures/v2-polling.json";
+    const fixtureAbsPath = path.join(tmpRoot, fixtureRelPath);
+
+    const server = await createServer({
+      root: tmpRoot,
+      logLevel: "silent",
+      server: { port: 0, host: "127.0.0.1" },
+      plugins: [
+        mockReplayVitePlugin({
+          mode: "record",
+          fixtureFile: fixtureRelPath,
+          include: ["/api"],
+          matching: {
+            ignoreQueryParams: ["_t", "nonce"],
+            ignoreUuids: true
+          },
+          sequencing: {
+            enabled: true,
+            onExhausted: "repeat-last"
+          },
+          sanitization: {
+            fields: ["internalSecret"]
+          }
+        })
+      ]
+    });
+    await server.listen();
+    const addr = server.httpServer?.address();
+    const port = typeof addr === "object" && addr ? addr.port : 0;
+    const viteUrl = `http://127.0.0.1:${port}`;
+    cleanupTasks.push(() => server.close());
+
+    const statusRes = await fetch(`${viteUrl}/__mock_replay/status`);
+    const statusJson = await statusRes.json();
+    expect(statusJson.sequencing).toBe(true);
+    expect(statusJson.stateful).toBe(true);
+    expect(statusJson.sanitization).toBe(true);
+
+    // Post 3 sequenced polling entries with raw secrets to test defense-in-depth sanitization
+    const statuses = ["pending", "processing", "completed"];
+    for (let i = 0; i < statuses.length; i++) {
+      const saveRes = await fetch(`${viteUrl}/__mock_replay/record`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          signature: "GET::/api/jobs/123/status::null",
+          sequenceIndex: i,
+          order: i,
+          recordedAt: new Date().toISOString(),
+          request: {
+            method: "GET",
+            url: "/api/jobs/123/status?api_key=raw-disk-secret",
+            headers: { Authorization: "Bearer raw-bearer-disk-secret" },
+            body: null
+          },
+          response: {
+            status: 200,
+            statusText: "OK",
+            headers: { "Set-Cookie": "sid=raw-cookie-disk-secret" },
+            body: { status: statuses[i], internalSecret: "raw-custom-secret" }
+          }
+        })
+      });
+      expect(saveRes.status).toBe(200);
+      const saveJson = await saveRes.json();
+      expect(saveJson.total).toBe(i + 1);
+      expect(saveJson.sequenceIndex).toBe(i);
+    }
+
+    const diskContent = fs.readFileSync(fixtureAbsPath, "utf-8");
+    expect(diskContent).not.toContain("raw-disk-secret");
+    expect(diskContent).not.toContain("raw-bearer-disk-secret");
+    expect(diskContent).not.toContain("raw-cookie-disk-secret");
+    expect(diskContent).not.toContain("raw-custom-secret");
+
+    const fixturesRes = await fetch(`${viteUrl}/__mock_replay/fixtures`);
+    const payload = await fixturesRes.json();
+    expect(payload.fixtures).toHaveLength(3);
+    expect(payload.fixtures.map((f) => f.response.body.status)).toEqual([
+      "pending",
+      "processing",
+      "completed"
+    ]);
+  });
 });

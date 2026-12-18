@@ -1,7 +1,7 @@
 {
   "name": "mock-replay-harness",
-  "version": "1.1.1",
-  "description": "Mock & Replay Harness — automatically record and replay real HTTP/REST requests and responses for offline frontend development.",
+  "version": "2.0.0",
+  "description": "Mock & Replay Harness — deterministic, stateful, and security-conscious HTTP/REST recording and replay engine for offline frontend development and testing.",
   "type": "module",
   "main": "./src/index.js",
   "bin": {
@@ -20,6 +20,7 @@
   "files": [
     "src",
     "README.md",
+    "MIGRATION.md",
     "LICENSE",
     "CHANGELOG.md"
   ],
@@ -49,6 +50,10 @@
     "offline",
     "fixtures",
     "recording",
+    "stateful-mock",
+    "request-matching",
+    "polling",
+    "sanitization",
     "frontend-development"
   ],
   "license": "MIT",

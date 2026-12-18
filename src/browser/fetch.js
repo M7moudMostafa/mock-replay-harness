@@ -1,6 +1,6 @@
 import { MockReplayEngine } from "../core/engine.js";
-import { normalizeHeaders } from "../core/scrubber.js";
-import { MockReplayMissError } from "../core/types.js";
+import { normalizeHeaders } from "../core/sanitizer.js";
+import { MockReplayMissError, MockReplaySequenceExhaustedError } from "../core/types.js";
 
 const NULL_BODY_STATUSES = new Set([101, 204, 205, 304]);
 const STRIPPED_REPLAY_HEADERS = new Set([
@@ -135,10 +135,19 @@ export function installFetchHarness(optionsOrEngine = {}) {
     const mode = engine.getMode();
 
     if (mode === "replay" || mode === "strict" || mode === "auto") {
-      const { signature, entry } = engine.findMatch(reqDetails);
+      const matchResult = engine.findMatch(reqDetails);
+      const { signature, entry } = matchResult;
 
       if (entry) {
-        engine.notifyHit(entry);
+        engine.notifyHit(entry, {
+          sessionId: matchResult.sessionId,
+          sequenceIndex: matchResult.sequenceIndex,
+          occurrence: matchResult.occurrence,
+          exhausted: matchResult.exhausted,
+          fallback: matchResult.fallback,
+          method: reqDetails.method,
+          url: reqDetails.url
+        });
         if (engine.replayDelayMs > 0) {
           await sleep(engine.replayDelayMs);
         }
@@ -146,8 +155,35 @@ export function installFetchHarness(optionsOrEngine = {}) {
       }
 
       if (engine.isReplayOnlyMode()) {
-        engine.notifyMiss(signature, reqDetails);
-        throw new MockReplayMissError(signature, reqDetails.method || "GET", reqDetails.url);
+        engine.notifyMiss(signature, reqDetails, {
+          sessionId: matchResult.sessionId,
+          occurrence: matchResult.occurrence,
+          exhausted: matchResult.exhausted,
+          total: matchResult.total
+        });
+
+        if (matchResult.exhausted) {
+          throw new MockReplaySequenceExhaustedError(
+            signature,
+            reqDetails.method || "GET",
+            reqDetails.url,
+            {
+              sessionId: matchResult.sessionId,
+              occurrence: matchResult.occurrence,
+              total: matchResult.total
+            }
+          );
+        }
+
+        throw new MockReplayMissError(
+          signature,
+          reqDetails.method || "GET",
+          reqDetails.url,
+          {
+            sessionId: matchResult.sessionId,
+            occurrence: matchResult.occurrence
+          }
+        );
       }
     }
 

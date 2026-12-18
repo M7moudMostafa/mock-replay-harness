@@ -1,6 +1,25 @@
 import fs from "node:fs";
 import path from "node:path";
 
+function matchesEntryIdentity(existing, incoming) {
+  if (existing.signature !== incoming.signature) {
+    return false;
+  }
+
+  const existingSession = existing.sessionId ?? null;
+  const incomingSession = incoming.sessionId ?? null;
+  if (existingSession !== incomingSession) {
+    return false;
+  }
+
+  // v1 compatibility: entries without sequenceIndex upsert by signature (+ sessionId)
+  if (typeof incoming.sequenceIndex !== "number") {
+    return typeof existing.sequenceIndex !== "number";
+  }
+
+  return existing.sequenceIndex === incoming.sequenceIndex;
+}
+
 export class FixtureStore {
   constructor(filePath) {
     this.filePath = path.resolve(filePath);
@@ -42,12 +61,43 @@ export class FixtureStore {
     return this._entries.find((item) => item.signature === signature) ?? null;
   }
 
+  findAll(signature, options = {}) {
+    const matches = this._entries.filter((item) => {
+      if (item.signature !== signature) return false;
+      if (options.sessionId !== undefined) {
+        return (item.sessionId ?? null) === options.sessionId;
+      }
+      return true;
+    });
+
+    return matches.sort((a, b) => {
+      const seqA = typeof a.sequenceIndex === "number" ? a.sequenceIndex : 0;
+      const seqB = typeof b.sequenceIndex === "number" ? b.sequenceIndex : 0;
+      if (seqA !== seqB) return seqA - seqB;
+      const orderA = typeof a.order === "number" ? a.order : 0;
+      const orderB = typeof b.order === "number" ? b.order : 0;
+      return orderA - orderB;
+    });
+  }
+
   count() {
     return this._entries.length;
   }
 
-  save(entry) {
-    const existingIndex = this._entries.findIndex((item) => item.signature === entry.signature);
+  save(entry, options = {}) {
+    if (options.append) {
+      const existingMatches = this.findAll(entry.signature, {
+        sessionId: entry.sessionId ?? null
+      });
+      const nextIndex =
+        typeof entry.sequenceIndex === "number" ? entry.sequenceIndex : existingMatches.length;
+      const entryToSave = { ...entry, sequenceIndex: nextIndex };
+      this._entries.push(entryToSave);
+      this.persist();
+      return;
+    }
+
+    const existingIndex = this._entries.findIndex((item) => matchesEntryIdentity(item, entry));
     if (existingIndex >= 0) {
       this._entries[existingIndex] = entry;
     } else {
@@ -57,11 +107,23 @@ export class FixtureStore {
     this.persist();
   }
 
-  remove(signature) {
-    const index = this._entries.findIndex((item) => item.signature === signature);
-    if (index < 0) return false;
+  remove(signature, options = {}) {
+    const before = this._entries.length;
+    this._entries = this._entries.filter((item) => {
+      if (item.signature !== signature) return true;
+      if (options.sequenceIndex !== undefined && item.sequenceIndex !== options.sequenceIndex) {
+        return true;
+      }
+      if (options.sessionId !== undefined && (item.sessionId ?? null) !== options.sessionId) {
+        return true;
+      }
+      return false;
+    });
 
-    this._entries.splice(index, 1);
+    if (this._entries.length === before) {
+      return false;
+    }
+
     this.persist();
     return true;
   }

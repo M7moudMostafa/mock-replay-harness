@@ -1,5 +1,5 @@
 import { MockReplayEngine } from "../core/engine.js";
-import { MockReplayMissError } from "../core/types.js";
+import { MockReplayMissError, MockReplaySequenceExhaustedError } from "../core/types.js";
 
 function parseRawHeadersString(raw) {
   const result = {};
@@ -245,17 +245,40 @@ export function installXHRHarness(optionsOrEngine = {}) {
       const mode = engine.getMode();
 
       if (mode === "replay" || mode === "strict" || mode === "auto") {
-        const { signature, entry } = engine.findMatch(reqDetails);
+        const matchResult = engine.findMatch(reqDetails);
+        const { signature, entry } = matchResult;
 
         if (entry) {
-          engine.notifyHit(entry);
+          engine.notifyHit(entry, {
+            sessionId: matchResult.sessionId,
+            sequenceIndex: matchResult.sequenceIndex,
+            occurrence: matchResult.occurrence,
+            exhausted: matchResult.exhausted,
+            fallback: matchResult.fallback,
+            method: this._method,
+            url: this._url
+          });
           this._deliverReplayedEntry(entry);
           return;
         }
 
         if (engine.isReplayOnlyMode()) {
-          engine.notifyMiss(signature, reqDetails);
-          const err = new MockReplayMissError(signature, this._method, this._url);
+          engine.notifyMiss(signature, reqDetails, {
+            sessionId: matchResult.sessionId,
+            occurrence: matchResult.occurrence,
+            exhausted: matchResult.exhausted,
+            total: matchResult.total
+          });
+          const err = matchResult.exhausted
+            ? new MockReplaySequenceExhaustedError(signature, this._method, this._url, {
+                sessionId: matchResult.sessionId,
+                occurrence: matchResult.occurrence,
+                total: matchResult.total
+              })
+            : new MockReplayMissError(signature, this._method, this._url, {
+                sessionId: matchResult.sessionId,
+                occurrence: matchResult.occurrence
+              });
           this._deliverMissError(err);
           return;
         }

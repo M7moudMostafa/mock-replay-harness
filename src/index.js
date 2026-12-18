@@ -1,12 +1,21 @@
 export {
   DEFAULT_REDACT_KEYS,
+  DEFAULT_SENSITIVE_FIELDS,
+  DEFAULT_SENSITIVE_HEADERS,
   FixtureStore,
+  MockReplayConfigError,
   MockReplayEngine,
   MockReplayMissError,
+  MockReplaySequenceExhaustedError,
   REDACTED_PLACEHOLDER,
   buildRequestSignature,
+  createRequestMatcher,
+  createSanitizer,
+  normalizeConfig,
   normalizeHeaders,
+  normalizeRequest,
   normalizeUrl,
+  sanitizeValue,
   scrubObject,
   shouldInterceptUrl
 } from "./core/index.js";

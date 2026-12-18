@@ -4,6 +4,38 @@ All notable changes to **Mock & Replay Harness** will be documented in this file
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.0] - 2026-12-18
+
+### Added
+- **Smart Request Matching (`src/core/matcher.js`)**:
+  - Added `normalizeRequest()` and `createRequestMatcher()` alongside enhanced `normalizeUrl()` and `buildRequestSignature()`.
+  - Added modular `matching` configuration supporting `ignoreQueryParams`, `ignoreBodyFields`, `ignoreHeaders`, `matchHeaders` (`string[]` or `"all"`), nested JSON `ignorePaths` (`$.metadata.generatedAt`, `$.items[*].id`, `$.audit[0].trace`, `$..field`), opt-in `ignoreUuids`, `ignoreTimestamps`, `ignoreNonces`, custom `ignorePatterns`, and `normalizeTrailingSlash`.
+  - Added `matching.exact: true` exact-match mode for strict, unnormalized matching.
+- **Stateful Replay Engine (`src/core/session.js`, `src/core/engine.js`)**:
+  - Added isolated session management with zero global mutable state (`createSession`, `getSession`, `setActiveSession`, `getActiveSession`, `listSessions`, `resetSession`, `resetAllSessions`, `deleteSession`, `getSessionHistory`).
+  - Added optional HTTP header-based session routing (`stateful.sessionHeader`).
+  - Added per-session interaction history, stats, custom state bag, and session-scoped fixture isolation.
+- **Request Sequencing & Polling Support (`src/core/session.js`, `src/core/store.js`, `src/core/engine.js`)**:
+  - Preserves recording order (`sequenceIndex`, `order`) for repeated requests to the same endpoint in both `MockReplayEngine` and `FixtureStore`.
+  - Added configurable exhaustion strategies (`sequencing.onExhausted`: `"repeat-last"`, `"cycle"`, `"error"`, `"fallback"`) with `MockReplaySequenceExhaustedError` (subclass of `MockReplayMissError`) and `fallbackResponse` support.
+  - Added `resetSequence(signature?, sessionId?)` to reset individual or all sequence cursors.
+- **Automatic Secret & Sensitive Data Sanitization (`src/core/sanitizer.js`)**:
+  - Added security-first `createSanitizer()` and `sanitizeValue()` with comprehensive default rules covering Authorization headers, Bearer/Basic tokens, JWTs, access/refresh tokens, API keys, passwords, cookies, and session IDs.
+  - Added support for custom `fields`, `headers`, JSON `paths`, regex `patterns`, custom `replacement` values, JSON string body sanitization, and URL query parameter sanitization.
+  - Ensures request signatures and persisted fixture files never contain raw secrets while never mutating original application requests or responses.
+  - Added server-side defense-in-depth sanitization in the Vite dev server `/__mock_replay/record` middleware.
+- **Configuration Validation (`src/core/config.js`, `src/core/types.js`)**:
+  - Added `normalizeConfig()` and `MockReplayConfigError` for eager validation of all v1 and v2 options.
+- **Documentation & Migration Guide**:
+  - Updated `README.md` with full v2.0.0 documentation, examples, troubleshooting, and API/configuration reference.
+  - Added [`MIGRATION.md`](./MIGRATION.md) covering upgrades from v1.x to v2.0.0.
+
+### Changed
+- `MockReplayEngine` now defaults `sequencing.enabled` to `true` (with `onExhausted: "repeat-last"`), preserving multiple recorded responses per signature while keeping single-fixture v1 behavior identical.
+- `MockReplayEngine.computeSignature()` sanitizes request inputs when `sanitization.enabled` is `true` so raw secrets are never written into persisted `signature` strings.
+- Enhanced `mock-replay-harness` CLI `inspect`, `stats`, and `validate` commands to display sequence indices, unique endpoint counts, and session counts.
+- Updated `mockReplayVitePlugin` to forward all v2 options (including `RegExp` serialization/revival) and report v2 status flags on `/__mock_replay/status`.
+
 ## [1.1.1] - 2026-12-15
 
 ### Changed

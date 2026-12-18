@@ -60,8 +60,10 @@ function run() {
     }
     for (const [index, entry] of entries.entries()) {
       const duration = typeof entry.durationMs === "number" ? ` (${entry.durationMs}ms)` : "";
+      const seqLabel = typeof entry.sequenceIndex === "number" ? ` [seq #${entry.sequenceIndex}]` : "";
+      const sessionLabel = entry.sessionId ? ` [session: ${entry.sessionId}]` : "";
       console.log(
-        `  ${index + 1}. [${entry.response.status}] ${entry.request.method} ${entry.request.url}${duration}`
+        `  ${index + 1}. [${entry.response.status}] ${entry.request.method} ${entry.request.url}${seqLabel}${sessionLabel}${duration}`
       );
       console.log(`     Signature: ${entry.signature}`);
     }
@@ -77,11 +79,15 @@ function run() {
     const entries = store.entries;
     const byMethod = {};
     const byStatus = {};
+    const uniqueSignatures = new Set();
+    const sessions = new Set();
 
     for (const entry of entries) {
       byMethod[entry.request.method] = (byMethod[entry.request.method] || 0) + 1;
       const statusKey = String(entry.response.status);
       byStatus[statusKey] = (byStatus[statusKey] || 0) + 1;
+      uniqueSignatures.add(entry.signature);
+      sessions.add(entry.sessionId || "default");
     }
 
     const sizeBytes = fs.statSync(targetFile).size;
@@ -89,6 +95,8 @@ function run() {
     console.log(`  File:     ${targetFile}`);
     console.log(`  Size:     ${sizeBytes} bytes`);
     console.log(`  Fixtures: ${entries.length}`);
+    console.log(`  Unique:   ${uniqueSignatures.size}`);
+    console.log(`  Sessions: ${sessions.size}`);
     console.log(`  Methods:  ${JSON.stringify(byMethod)}`);
     console.log(`  Statuses: ${JSON.stringify(byStatus)}`);
     return;
@@ -105,6 +113,9 @@ function run() {
       for (const [index, entry] of store.entries.entries()) {
         if (!entry.signature || !entry.request || !entry.response) {
           throw new Error(`Invalid fixture at index ${index}: missing required fields.`);
+        }
+        if (entry.sequenceIndex !== undefined && typeof entry.sequenceIndex !== "number") {
+          throw new Error(`Invalid fixture at index ${index}: sequenceIndex must be a number.`);
         }
       }
       console.log(

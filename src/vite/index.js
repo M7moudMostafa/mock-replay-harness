@@ -1,6 +1,7 @@
-import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { VALID_MODES, normalizeConfig } from "../core/config.js";
+import { createSanitizer } from "../core/sanitizer.js";
 import { FixtureStore } from "../core/store.js";
 
 const VIRTUAL_CLIENT_ID = "virtual:mock-replay-harness/client";
@@ -17,6 +18,25 @@ const DEFAULT_VITE_EXCLUDES = [
   "/node_modules"
 ];
 
+function serializeForClient(value) {
+  if (value instanceof RegExp) {
+    return { __mrhRegex: true, source: value.source, flags: value.flags };
+  }
+  if (Array.isArray(value)) {
+    return value.map(serializeForClient);
+  }
+  if (value && typeof value === "object") {
+    const out = {};
+    for (const [k, v] of Object.entries(value)) {
+      if (v !== undefined && typeof v !== "function") {
+        out[k] = serializeForClient(v);
+      }
+    }
+    return out;
+  }
+  return value;
+}
+
 function escapeJsonForHtmlScript(value) {
   return JSON.stringify(value).replace(/<\//g, "<\\/");
 }
@@ -24,8 +44,7 @@ function escapeJsonForHtmlScript(value) {
 function resolveMode(optionMode) {
   const envMode = process.env.MOCK_REPLAY_MODE || process.env.VITE_MOCK_REPLAY_MODE;
   const candidate = optionMode ?? envMode ?? "replay";
-  const validModes = ["record", "replay", "auto", "passthrough", "strict"];
-  return validModes.includes(candidate) ? candidate : "replay";
+  return VALID_MODES.includes(candidate) ? candidate : "replay";
 }
 
 function resolveBrowserEntryPath() {
@@ -46,22 +65,39 @@ export function mockReplayVitePlugin(options = {}) {
     new Set([endpoint, ...DEFAULT_VITE_EXCLUDES, ...(options.exclude ?? [])])
   );
 
+  // Validate and normalize full engine config
+  const normalized = normalizeConfig({
+    ...options,
+    mode,
+    exclude: excludePatterns
+  });
+
+  const serverSanitizer = createSanitizer({
+    sanitization: normalized.sanitization
+  });
+
   let store;
   let resolvedFixturePath = path.resolve(process.cwd(), fixtureFile);
 
-  const clientConfig = {
-    mode,
+  const clientConfig = serializeForClient({
+    mode: normalized.mode,
     endpoint,
-    include: options.include,
-    exclude: excludePatterns,
-    ignoreFields: options.ignoreFields,
-    ignoreQueryParams: options.ignoreQueryParams,
-    matchHeaders: options.matchHeaders,
-    redactKeys: options.redactKeys,
-    replayDelayMs: options.replayDelayMs ?? 0,
+    include: normalized.include,
+    exclude: normalized.exclude,
+    replayDelayMs: normalized.replayDelayMs,
+    matching: normalized.matching,
+    sequencing: {
+      enabled: normalized.sequencing.enabled,
+      onExhausted: normalized.sequencing.onExhausted,
+      ...(typeof normalized.sequencing.fallbackResponse === "object"
+        ? { fallbackResponse: normalized.sequencing.fallbackResponse }
+        : {})
+    },
+    stateful: normalized.stateful,
+    sanitization: normalized.sanitization,
     interceptFetch,
     interceptXHR
-  };
+  });
 
   return {
     name: "vite-plugin-mock-replay-harness",
@@ -98,8 +134,24 @@ export function mockReplayVitePlugin(options = {}) {
       return `
 import { installHarness } from "${VIRTUAL_BROWSER_ID}";
 
+function reviveConfig(value) {
+  if (Array.isArray(value)) return value.map(reviveConfig);
+  if (value && typeof value === "object") {
+    if (value.__mrhRegex === true && typeof value.source === "string") {
+      return new RegExp(value.source, value.flags || "");
+    }
+    const out = {};
+    for (const [k, v] of Object.entries(value)) {
+      out[k] = reviveConfig(v);
+    }
+    return out;
+  }
+  return value;
+}
+
 const nativeFetch = window.fetch.bind(window);
-const config = window.__MOCK_REPLAY_CONFIG__ || ${JSON.stringify(clientConfig)};
+const rawConfig = window.__MOCK_REPLAY_CONFIG__ || ${JSON.stringify(clientConfig)};
+const config = reviveConfig(rawConfig);
 const initialFixtures = window.__MOCK_REPLAY_FIXTURES__ || [];
 
 if (!window.__MOCK_REPLAY_HARNESS__) {
@@ -149,8 +201,8 @@ if (!window.__MOCK_REPLAY_HARNESS__) {
 
         req.on("end", () => {
           try {
-            const entry = JSON.parse(body);
-            if (!entry || typeof entry.signature !== "string") {
+            const rawEntry = JSON.parse(body);
+            if (!rawEntry || typeof rawEntry.signature !== "string") {
               res.statusCode = 400;
               res.setHeader("Content-Type", "application/json");
               res.end(
@@ -158,14 +210,18 @@ if (!window.__MOCK_REPLAY_HARNESS__) {
               );
               return;
             }
-            store.save(entry);
+            const safeEntry = serverSanitizer.sanitizeFixture(rawEntry);
+            store.save(safeEntry);
             res.statusCode = 200;
             res.setHeader("Content-Type", "application/json");
             res.end(
               JSON.stringify({
                 ok: true,
                 total: store.count(),
-                signature: entry.signature
+                signature: safeEntry.signature,
+                ...(typeof safeEntry.sequenceIndex === "number"
+                  ? { sequenceIndex: safeEntry.sequenceIndex }
+                  : {})
               })
             );
           } catch (err) {
@@ -213,7 +269,10 @@ if (!window.__MOCK_REPLAY_HARNESS__) {
             name: "Mock & Replay Harness",
             mode,
             fixtureFile: store.filePath,
-            total: store.count()
+            total: store.count(),
+            sequencing: normalized.sequencing.enabled,
+            stateful: normalized.stateful.enabled,
+            sanitization: normalized.sanitization.enabled
           })
         );
       });

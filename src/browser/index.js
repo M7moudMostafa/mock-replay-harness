@@ -6,7 +6,8 @@ import { installXHRHarness } from "./xhr.js";
  * Installs Mock & Replay Harness interceptors for both Fetch and XMLHttpRequest.
  */
 export function installHarness(options = {}) {
-  const engine = new MockReplayEngine(options);
+  const engine =
+    options instanceof MockReplayEngine ? options : new MockReplayEngine(options);
   const cleanups = [];
 
   const shouldInstallFetch = options.interceptFetch ?? true;
@@ -35,11 +36,24 @@ export function installHarness(options = {}) {
     },
     getMode: () => engine.getMode(),
     setMode: (mode) => engine.setMode(mode),
-    getFixtures: () => engine.getFixtures(),
+    getFixtures: (opts) => engine.getFixtures(opts),
+    getFixtureSequence: (sig, opts) => engine.getFixtureSequence(sig, opts),
     loadFixtures: (fixtures) => engine.loadFixtures(fixtures),
     clearFixtures: () => engine.clearFixtures(),
     getStats: () => engine.getStats(),
-    resetStats: () => engine.resetStats()
+    resetStats: () => engine.resetStats(),
+    // v2 stateful replay & sequencing controls
+    createSession: (sessionId, opts) => engine.createSession(sessionId, opts),
+    getSession: (sessionId) => engine.getSession(sessionId),
+    getActiveSession: () => engine.getActiveSession(),
+    getActiveSessionId: () => engine.getActiveSessionId(),
+    setActiveSession: (sessionId) => engine.setActiveSession(sessionId),
+    listSessions: () => engine.listSessions(),
+    resetSession: (sessionId) => engine.resetSession(sessionId),
+    resetSequence: (signature, sessionId) => engine.resetSequence(signature, sessionId),
+    resetAllSessions: () => engine.resetAllSessions(),
+    deleteSession: (sessionId) => engine.deleteSession(sessionId),
+    getSessionHistory: (sessionId) => engine.getSessionHistory(sessionId)
   };
 }
 
@@ -48,11 +62,26 @@ export { installXHRHarness } from "./xhr.js";
 
 // Re-export browser-safe core utilities
 export { MockReplayEngine } from "../core/engine.js";
-export { buildRequestSignature, normalizeUrl, shouldInterceptUrl } from "../core/matcher.js";
+export {
+  buildRequestSignature,
+  createRequestMatcher,
+  normalizeRequest,
+  normalizeUrl,
+  shouldInterceptUrl
+} from "../core/matcher.js";
 export {
   DEFAULT_REDACT_KEYS,
+  DEFAULT_SENSITIVE_FIELDS,
+  DEFAULT_SENSITIVE_HEADERS,
   REDACTED_PLACEHOLDER,
+  createSanitizer,
   normalizeHeaders,
-  scrubObject
-} from "../core/scrubber.js";
-export { MockReplayMissError } from "../core/types.js";
+  sanitizeValue
+} from "../core/sanitizer.js";
+export { scrubObject } from "../core/scrubber.js";
+export {
+  MockReplayConfigError,
+  MockReplayMissError,
+  MockReplaySequenceExhaustedError
+} from "../core/types.js";
+export { normalizeConfig } from "../core/config.js";
