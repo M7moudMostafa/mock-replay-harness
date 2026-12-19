@@ -1,6 +1,12 @@
 # Migration Guide
 
-Mock & Replay Harness prioritizes backward compatibility across major releases. Existing v1.x and v2.x REST fixture files (`schemaVersion: 1`) and public APIs continue to work seamlessly in **v3.0.0** and **v4.x** (`4.0.1`).
+Mock & Replay Harness prioritizes backward compatibility across major releases. Existing v1.x and v2.x REST fixture files (`schemaVersion: 1`) and public APIs continue to work seamlessly in **v3.0.0** and **v4.x** (`4.0.2`).
+
+---
+
+## Upgrading from v4.0.1 → v4.0.2
+
+No breaking changes — drop-in patch release adding automated GitHub Packages publishing and CI workflow updates.
 
 ---
 

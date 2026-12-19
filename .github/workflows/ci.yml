@@ -1,3 +1,4 @@
+
 name: CI
 
 on:
@@ -6,10 +7,14 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
 jobs:
   lint-and-package:
     name: Lint, Format & Package Build Check
     runs-on: ubuntu-latest
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -35,10 +40,12 @@ jobs:
   test-node-matrix:
     name: Tests (Node.js ${{ matrix.node }})
     runs-on: ubuntu-latest
+
     strategy:
       fail-fast: false
       matrix:
         node: [18, 20, 22, 24]
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -58,10 +65,12 @@ jobs:
   test-vite-compatibility:
     name: Vite Compatibility (Vite ${{ matrix.vite }})
     runs-on: ubuntu-latest
+
     strategy:
       fail-fast: false
       matrix:
         vite: ["4", "5", "6"]
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -71,9 +80,6 @@ jobs:
         with:
           node-version: 22
           cache: npm
-
-      - name: Install dependencies
-        run: npm ci
 
       - name: Install Vite ${{ matrix.vite }}
         run: npm install --no-save --legacy-peer-deps vite@${{ matrix.vite }}

@@ -1,6 +1,11 @@
-# Mock & Replay Harness v4.0.1 Release Notes
+# Mock & Replay Harness v4.0.2 Release Notes
 
-**Mock & Replay Harness v4.0.1** (`mock-replay-harness`) is a patch release on top of the v3.0.0 / v4.0.0 multi-protocol and real-time engine, ensuring full CI and test compatibility across **Node.js 18, 20, 22, 24** and **Vite 4, 5, 6**.
+**Mock & Replay Harness v4.0.2** (`mock-replay-harness`) is a patch release on top of v4.0.1 adding automated GitHub Packages publishing and CI workflow refinements.
+
+## What's New in v4.0.2
+
+- **Automated GitHub Packages Publishing**: Added `.github/workflows/publish-github-package.yml` to run `npm run verify` and publish `@m7moudmostafa/mock-replay-harness` to GitHub Packages on release publication or manual dispatch.
+- **CI & Package Metadata Refinements**: Added least-privilege `contents: read` permissions to `.github/workflows/ci.yml`, streamlined the Vite compatibility job, and normalized `repository.url` in `package.json`.
 
 ## What's Fixed in v4.0.1
 
@@ -38,5 +43,5 @@
 ## Install
 
 ```bash
-npm install -D mock-replay-harness@4.0.1
+npm install -D mock-replay-harness@4.0.2
 ```

@@ -1,6 +1,6 @@
 {
   "name": "mock-replay-harness",
-  "version": "4.0.1",
+  "version": "4.0.2",
   "description": "Mock & Replay Harness — deterministic, multi-protocol (REST, JSON-RPC 2.0, GraphQL) and real-time (WebSocket, SSE) recording and replay engine for offline frontend development and testing.",
   "type": "module",
   "main": "./src/index.js",
@@ -68,7 +68,7 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/M7moudMostafa/mock-replay-harness.git"
+    "url": "https://github.com/M7moudMostafa/mock-replay-harness.git"
   },
   "homepage": "https://github.com/M7moudMostafa/mock-replay-harness#readme",
   "bugs": {
