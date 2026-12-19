@@ -1,3 +1,4 @@
+import { VALID_LOG_LEVELS } from "./logger.js";
 import { MockReplayConfigError } from "./types.js";
 
 export const VALID_MODES = Object.freeze([
@@ -13,6 +14,18 @@ export const VALID_EXHAUSTION_STRATEGIES = Object.freeze([
   "cycle",
   "error",
   "fallback"
+]);
+
+export const VALID_GRAPHQL_QUERY_MATCH_MODES = Object.freeze([
+  "anonymous-only",
+  "always",
+  "never"
+]);
+
+export const VALID_REALTIME_TIMING_MODES = Object.freeze([
+  "realtime",
+  "accelerated",
+  "instant"
 ]);
 
 export const DEFAULT_IGNORE_QUERY_PARAMS = Object.freeze(["_t", "timestamp"]);
@@ -144,9 +157,131 @@ function assertMatchingPatterns(value, field) {
   }
 }
 
+function assertCustomMatchers(value, field) {
+  if (!Array.isArray(value)) {
+    throw new MockReplayConfigError(`"${field}" must be an array.`, field);
+  }
+  for (let i = 0; i < value.length; i++) {
+    const matcher = value[i];
+    if (typeof matcher === "function") {
+      continue;
+    }
+    if (!matcher || typeof matcher !== "object" || Array.isArray(matcher)) {
+      throw new MockReplayConfigError(
+        `"${field}[${i}]" must be a matcher object or function.`,
+        field
+      );
+    }
+    if (typeof matcher.name !== "string" || matcher.name.trim() === "") {
+      throw new MockReplayConfigError(
+        `"${field}[${i}].name" must be a non-empty string.`,
+        field
+      );
+    }
+    if (typeof matcher.detect !== "function" && typeof matcher.test !== "function") {
+      throw new MockReplayConfigError(
+        `"${field}[${i}]" must provide a detect(request) or test(request) function.`,
+        field
+      );
+    }
+    if (
+      typeof matcher.buildSignature !== "function" &&
+      typeof matcher.computeSignature !== "function" &&
+      typeof matcher.normalize !== "function"
+    ) {
+      throw new MockReplayConfigError(
+        `"${field}[${i}]" must provide buildSignature(), computeSignature(), or normalize().`,
+        field
+      );
+    }
+  }
+}
+
+function assertMatchingRules(value, field) {
+  if (!Array.isArray(value)) {
+    throw new MockReplayConfigError(`"${field}" must be an array.`, field);
+  }
+  for (let i = 0; i < value.length; i++) {
+    const rule = value[i];
+    if (typeof rule === "function") continue;
+    if (!rule || typeof rule !== "object" || Array.isArray(rule)) {
+      throw new MockReplayConfigError(
+        `"${field}[${i}]" must be a function or rule object.`,
+        field
+      );
+    }
+    if (rule.match !== undefined && typeof rule.match !== "function") {
+      throw new MockReplayConfigError(`"${field}[${i}].match" must be a function.`, field);
+    }
+    if (
+      rule.transform !== undefined &&
+      typeof rule.transform !== "function" &&
+      rule.signature !== undefined &&
+      typeof rule.signature !== "function"
+    ) {
+      throw new MockReplayConfigError(
+        `"${field}[${i}]" must provide a transform(req) or signature(req) function.`,
+        field
+      );
+    }
+    if (rule.transform !== undefined && typeof rule.transform !== "function") {
+      throw new MockReplayConfigError(`"${field}[${i}].transform" must be a function.`, field);
+    }
+    if (rule.signature !== undefined && typeof rule.signature !== "function") {
+      throw new MockReplayConfigError(`"${field}[${i}].signature" must be a function.`, field);
+    }
+  }
+}
+
 /**
- * Normalizes and validates matching configuration, supporting both v1 top-level keys
- * and the v2 nested `matching` object.
+ * Resolves a mode from explicit option, environment variables, or fallback default.
+ * Throws MockReplayConfigError if an explicit or environment mode is invalid.
+ * @param {string | undefined} explicitMode
+ * @param {string} [defaultMode="replay"]
+ * @param {object} [env]
+ * @returns {string}
+ */
+export function resolveMode(explicitMode, defaultMode = "replay", env) {
+  const sourceEnv =
+    env !== undefined
+      ? env
+      : typeof process !== "undefined" && process.env
+        ? process.env
+        : {};
+
+  if (explicitMode !== undefined && explicitMode !== null && explicitMode !== "") {
+    if (typeof explicitMode !== "string" || !VALID_MODES.includes(explicitMode)) {
+      throw new MockReplayConfigError(
+        `"mode" must be one of: ${VALID_MODES.join(", ")}. Received "${explicitMode}".`,
+        "mode"
+      );
+    }
+    return explicitMode;
+  }
+
+  const envMode = sourceEnv.MOCK_REPLAY_MODE || sourceEnv.VITE_MOCK_REPLAY_MODE;
+  if (envMode !== undefined && envMode !== "") {
+    if (!VALID_MODES.includes(envMode)) {
+      throw new MockReplayConfigError(
+        `Environment variable MOCK_REPLAY_MODE must be one of: ${VALID_MODES.join(", ")}. Received "${envMode}".`,
+        "mode"
+      );
+    }
+    return envMode;
+  }
+
+  if (!VALID_MODES.includes(defaultMode)) {
+    throw new MockReplayConfigError(
+      `"mode" must be one of: ${VALID_MODES.join(", ")}. Received "${defaultMode}".`,
+      "mode"
+    );
+  }
+  return defaultMode;
+}
+
+/**
+ * Normalizes and validates matching configuration, supporting v1 top-level keys,
+ * v2 nested `matching` object, and v3 custom matchers/rules.
  */
 export function normalizeMatchingConfig(options = {}) {
   assertPlainObjectOrUndefined(options.matching, "matching");
@@ -208,6 +343,12 @@ export function normalizeMatchingConfig(options = {}) {
   const ignorePatterns = m.ignorePatterns ?? [];
   assertMatchingPatterns(ignorePatterns, "matching.ignorePatterns");
 
+  const customMatchers = m.customMatchers ?? options.customMatchers ?? [];
+  assertCustomMatchers(customMatchers, "matching.customMatchers");
+
+  const rules = m.rules ?? options.matchingRules ?? [];
+  assertMatchingRules(rules, "matching.rules");
+
   return {
     exact,
     ignoreQueryParams: [...ignoreQueryParams],
@@ -220,7 +361,344 @@ export function normalizeMatchingConfig(options = {}) {
     ignoreNonces,
     normalizeTrailingSlash,
     ignorePatterns: [...ignorePatterns],
+    customMatchers: [...customMatchers],
+    rules: [...rules],
     baseUrl: m.baseUrl ?? options.baseUrl
+  };
+}
+
+/**
+ * Normalizes and validates protocol configuration (REST, JSON-RPC 2.0, GraphQL, custom).
+ */
+export function normalizeProtocolsConfig(options = {}) {
+  assertPlainObjectOrUndefined(options.protocols, "protocols");
+  const p = options.protocols ?? {};
+
+  // REST
+  let restCfg = { enabled: true };
+  if (p.rest !== undefined) {
+    if (typeof p.rest === "boolean") {
+      restCfg = { enabled: p.rest };
+    } else if (p.rest && typeof p.rest === "object" && !Array.isArray(p.rest)) {
+      const enabled = p.rest.enabled ?? true;
+      assertBoolean(enabled, "protocols.rest.enabled");
+      restCfg = { enabled };
+    } else {
+      throw new MockReplayConfigError(
+        `"protocols.rest" must be a boolean or plain object.`,
+        "protocols.rest"
+      );
+    }
+  }
+
+  // JSON-RPC 2.0 (accept jsonRpc or jsonrpc alias)
+  const rawJsonRpc = p.jsonRpc !== undefined ? p.jsonRpc : p.jsonrpc;
+  let jsonRpcCfg = {
+    enabled: true,
+    ignoreId: true,
+    syncResponseId: true,
+    resolveBatchFromIndividual: true,
+    endpoints: undefined
+  };
+  if (rawJsonRpc !== undefined) {
+    if (typeof rawJsonRpc === "boolean") {
+      jsonRpcCfg.enabled = rawJsonRpc;
+    } else if (rawJsonRpc && typeof rawJsonRpc === "object" && !Array.isArray(rawJsonRpc)) {
+      const enabled = rawJsonRpc.enabled ?? true;
+      assertBoolean(enabled, "protocols.jsonRpc.enabled");
+
+      const ignoreId =
+        rawJsonRpc.ignoreId !== undefined
+          ? rawJsonRpc.ignoreId
+          : rawJsonRpc.matchId !== undefined
+            ? !rawJsonRpc.matchId
+            : true;
+      assertBoolean(ignoreId, "protocols.jsonRpc.ignoreId");
+
+      const syncResponseId = rawJsonRpc.syncResponseId ?? true;
+      assertBoolean(syncResponseId, "protocols.jsonRpc.syncResponseId");
+
+      const resolveBatchFromIndividual = rawJsonRpc.resolveBatchFromIndividual ?? true;
+      assertBoolean(resolveBatchFromIndividual, "protocols.jsonRpc.resolveBatchFromIndividual");
+
+      if (rawJsonRpc.endpoints !== undefined) {
+        assertPatternList(rawJsonRpc.endpoints, "protocols.jsonRpc.endpoints");
+      }
+
+      jsonRpcCfg = {
+        enabled,
+        ignoreId,
+        syncResponseId,
+        resolveBatchFromIndividual,
+        endpoints: rawJsonRpc.endpoints ? [...rawJsonRpc.endpoints] : undefined
+      };
+    } else {
+      throw new MockReplayConfigError(
+        `"protocols.jsonRpc" must be a boolean or plain object.`,
+        "protocols.jsonRpc"
+      );
+    }
+  }
+
+  // GraphQL
+  const rawGraphql = p.graphql !== undefined ? p.graphql : p.graphQL;
+  let graphqlCfg = {
+    enabled: true,
+    matchQuery: "anonymous-only",
+    ignoreFormatting: true,
+    resolveBatchFromIndividual: true,
+    endpoints: undefined
+  };
+  if (rawGraphql !== undefined) {
+    if (typeof rawGraphql === "boolean") {
+      graphqlCfg.enabled = rawGraphql;
+    } else if (rawGraphql && typeof rawGraphql === "object" && !Array.isArray(rawGraphql)) {
+      const enabled = rawGraphql.enabled ?? true;
+      assertBoolean(enabled, "protocols.graphql.enabled");
+
+      const matchQuery = rawGraphql.matchQuery ?? "anonymous-only";
+      if (!VALID_GRAPHQL_QUERY_MATCH_MODES.includes(matchQuery)) {
+        throw new MockReplayConfigError(
+          `"protocols.graphql.matchQuery" must be one of: ${VALID_GRAPHQL_QUERY_MATCH_MODES.join(", ")}.`,
+          "protocols.graphql.matchQuery"
+        );
+      }
+
+      const ignoreFormatting = rawGraphql.ignoreFormatting ?? true;
+      assertBoolean(ignoreFormatting, "protocols.graphql.ignoreFormatting");
+
+      const resolveBatchFromIndividual = rawGraphql.resolveBatchFromIndividual ?? true;
+      assertBoolean(resolveBatchFromIndividual, "protocols.graphql.resolveBatchFromIndividual");
+
+      if (rawGraphql.endpoints !== undefined) {
+        assertPatternList(rawGraphql.endpoints, "protocols.graphql.endpoints");
+      }
+
+      graphqlCfg = {
+        enabled,
+        matchQuery,
+        ignoreFormatting,
+        resolveBatchFromIndividual,
+        endpoints: rawGraphql.endpoints ? [...rawGraphql.endpoints] : undefined
+      };
+    } else {
+      throw new MockReplayConfigError(
+        `"protocols.graphql" must be a boolean or plain object.`,
+        "protocols.graphql"
+      );
+    }
+  }
+
+  const custom = p.custom ?? [];
+  assertCustomMatchers(custom, "protocols.custom");
+
+  // Validate unknown protocol keys clearly so typos give helpful errors
+  const knownProtocolKeys = new Set(["rest", "jsonRpc", "jsonrpc", "graphql", "graphQL", "custom"]);
+  for (const key of Object.keys(p)) {
+    if (!knownProtocolKeys.has(key)) {
+      throw new MockReplayConfigError(
+        `Unsupported protocol "${key}". Supported protocols are: rest, jsonRpc, graphql, custom.`,
+        `protocols.${key}`
+      );
+    }
+  }
+
+  return {
+    rest: restCfg,
+    jsonRpc: jsonRpcCfg,
+    graphql: graphqlCfg,
+    custom: [...custom]
+  };
+}
+
+/**
+ * Normalizes and validates real-time (WebSocket & SSE) configuration.
+ */
+export function normalizeRealtimeConfig(options = {}) {
+  if (options.realtime !== undefined && typeof options.realtime !== "boolean") {
+    assertPlainObjectOrUndefined(options.realtime, "realtime");
+  }
+
+  const r =
+    typeof options.realtime === "boolean"
+      ? { enabled: options.realtime }
+      : (options.realtime ?? {});
+
+  const enabled = r.enabled ?? true;
+  assertBoolean(enabled, "realtime.enabled");
+
+  // Timing & speed
+  let timing = r.timing;
+  let speed = r.speed;
+
+  if (timing !== undefined && !VALID_REALTIME_TIMING_MODES.includes(timing)) {
+    throw new MockReplayConfigError(
+      `"realtime.timing" must be one of: ${VALID_REALTIME_TIMING_MODES.join(", ")}.`,
+      "realtime.timing"
+    );
+  }
+
+  if (speed !== undefined) {
+    if (speed === Infinity || speed === 0) {
+      if (timing === undefined) timing = "instant";
+      speed = speed === 0 ? 1 : Infinity;
+    } else if (typeof speed !== "number" || Number.isNaN(speed) || speed < 0) {
+      throw new MockReplayConfigError(
+        `"realtime.speed" must be a positive number (or 0 / Infinity for instant).`,
+        "realtime.speed"
+      );
+    }
+  }
+
+  if (timing === undefined) {
+    timing = speed !== undefined && speed !== 1 ? "accelerated" : "realtime";
+  }
+  if (speed === undefined) {
+    speed = timing === "instant" ? Infinity : timing === "accelerated" ? 2 : 1;
+  }
+
+  const maxDelayMs = r.maxDelayMs ?? null;
+  if (
+    maxDelayMs !== null &&
+    (typeof maxDelayMs !== "number" || Number.isNaN(maxDelayMs) || maxDelayMs < 0)
+  ) {
+    throw new MockReplayConfigError(
+      `"realtime.maxDelayMs" must be a non-negative number or null.`,
+      "realtime.maxDelayMs"
+    );
+  }
+
+  // WebSocket sub-config
+  const rawWs = r.websocket !== undefined ? r.websocket : r.webSocket;
+  let wsCfg = {
+    enabled: enabled,
+    include: undefined,
+    exclude: undefined,
+    excludeProtocols: [],
+    recordBinary: true,
+    syncOutgoing: false
+  };
+  if (rawWs !== undefined) {
+    if (typeof rawWs === "boolean") {
+      wsCfg.enabled = enabled && rawWs;
+    } else if (rawWs && typeof rawWs === "object" && !Array.isArray(rawWs)) {
+      const wsEnabled = rawWs.enabled ?? true;
+      assertBoolean(wsEnabled, "realtime.websocket.enabled");
+      const recordBinary = rawWs.recordBinary ?? true;
+      assertBoolean(recordBinary, "realtime.websocket.recordBinary");
+      const syncOutgoing = rawWs.syncOutgoing ?? false;
+      assertBoolean(syncOutgoing, "realtime.websocket.syncOutgoing");
+      if (rawWs.include !== undefined) {
+        assertPatternList(rawWs.include, "realtime.websocket.include");
+      }
+      if (rawWs.exclude !== undefined) {
+        assertPatternList(rawWs.exclude, "realtime.websocket.exclude");
+      }
+      if (rawWs.excludeProtocols !== undefined) {
+        assertStringArray(rawWs.excludeProtocols, "realtime.websocket.excludeProtocols");
+      }
+      wsCfg = {
+        enabled: enabled && wsEnabled,
+        include: rawWs.include ? [...rawWs.include] : undefined,
+        exclude: rawWs.exclude ? [...rawWs.exclude] : undefined,
+        excludeProtocols: rawWs.excludeProtocols ? [...rawWs.excludeProtocols] : [],
+        recordBinary,
+        syncOutgoing
+      };
+    } else {
+      throw new MockReplayConfigError(
+        `"realtime.websocket" must be a boolean or plain object.`,
+        "realtime.websocket"
+      );
+    }
+  }
+
+  // SSE sub-config
+  const rawSse = r.sse;
+  let sseCfg = {
+    enabled: enabled,
+    include: undefined,
+    exclude: undefined,
+    recordReconnects: true
+  };
+  if (rawSse !== undefined) {
+    if (typeof rawSse === "boolean") {
+      sseCfg.enabled = enabled && rawSse;
+    } else if (rawSse && typeof rawSse === "object" && !Array.isArray(rawSse)) {
+      const sseEnabled = rawSse.enabled ?? true;
+      assertBoolean(sseEnabled, "realtime.sse.enabled");
+      const recordReconnects = rawSse.recordReconnects ?? true;
+      assertBoolean(recordReconnects, "realtime.sse.recordReconnects");
+      if (rawSse.include !== undefined) {
+        assertPatternList(rawSse.include, "realtime.sse.include");
+      }
+      if (rawSse.exclude !== undefined) {
+        assertPatternList(rawSse.exclude, "realtime.sse.exclude");
+      }
+      sseCfg = {
+        enabled: enabled && sseEnabled,
+        include: rawSse.include ? [...rawSse.include] : undefined,
+        exclude: rawSse.exclude ? [...rawSse.exclude] : undefined,
+        recordReconnects
+      };
+    } else {
+      throw new MockReplayConfigError(
+        `"realtime.sse" must be a boolean or plain object.`,
+        "realtime.sse"
+      );
+    }
+  }
+
+  assertOptionalFunction(r.onRecord, "realtime.onRecord");
+  assertOptionalFunction(r.onReplay, "realtime.onReplay");
+  assertOptionalFunction(r.onMiss, "realtime.onMiss");
+
+  return {
+    enabled,
+    timing,
+    speed,
+    maxDelayMs,
+    websocket: wsCfg,
+    sse: sseCfg,
+    onRecord: r.onRecord,
+    onReplay: r.onReplay,
+    onMiss: r.onMiss
+  };
+}
+
+/**
+ * Normalizes and validates developer logging configuration.
+ */
+export function normalizeLoggingConfig(options = {}) {
+  if (options.logging !== undefined && typeof options.logging !== "boolean") {
+    assertPlainObjectOrUndefined(options.logging, "logging");
+  }
+
+  const raw =
+    typeof options.logging === "boolean"
+      ? { enabled: options.logging }
+      : (options.logging ?? {});
+
+  const silent = options.silent ?? false;
+  assertBoolean(silent, "silent");
+
+  const enabled = silent ? false : (raw.enabled ?? (options.verbose === true ? true : false));
+  assertBoolean(enabled, "logging.enabled");
+
+  const level = raw.level ?? (options.verbose === true ? "debug" : "info");
+  if (!VALID_LOG_LEVELS.includes(level)) {
+    throw new MockReplayConfigError(
+      `"logging.level" must be one of: ${VALID_LOG_LEVELS.join(", ")}.`,
+      "logging.level"
+    );
+  }
+
+  assertOptionalFunction(raw.writer, "logging.writer");
+
+  return {
+    enabled,
+    level,
+    writer: raw.writer
   };
 }
 
@@ -429,12 +907,23 @@ export function normalizeConfig(options = {}) {
     throw new MockReplayConfigError(`"baseUrl" must be a string.`, "baseUrl");
   }
 
+  if (options.fixturesDir !== undefined && typeof options.fixturesDir !== "string") {
+    throw new MockReplayConfigError(`"fixturesDir" must be a string.`, "fixturesDir");
+  }
+
+  if (options.fixtureFile !== undefined && typeof options.fixtureFile !== "string") {
+    throw new MockReplayConfigError(`"fixtureFile" must be a string.`, "fixtureFile");
+  }
+
   assertOptionalFunction(options.onRecord, "onRecord");
   assertOptionalFunction(options.onReplay, "onReplay");
   assertOptionalFunction(options.onMiss, "onMiss");
   assertOptionalFunction(options.matchFn, "matchFn");
 
   const matching = normalizeMatchingConfig(options);
+  const protocols = normalizeProtocolsConfig(options);
+  const realtime = normalizeRealtimeConfig(options);
+  const logging = normalizeLoggingConfig(options);
   const sequencing = normalizeSequencingConfig(options);
   const stateful = normalizeStatefulConfig(options);
   const sanitization = normalizeSanitizationConfig(options);
@@ -442,6 +931,8 @@ export function normalizeConfig(options = {}) {
   return {
     mode,
     baseUrl: options.baseUrl,
+    fixturesDir: options.fixturesDir,
+    fixtureFile: options.fixtureFile,
     include: options.include,
     exclude: options.exclude,
     replayDelayMs,
@@ -450,7 +941,11 @@ export function normalizeConfig(options = {}) {
     onMiss: options.onMiss,
     matchFn: options.matchFn,
     fixtures: options.fixtures,
+    realtimeSessions: options.realtimeSessions,
     matching,
+    protocols,
+    realtime,
+    logging,
     sequencing,
     stateful,
     sanitization

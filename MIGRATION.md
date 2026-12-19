@@ -1,116 +1,96 @@
-# Migration Guide: v1.x → v2.0.0
+# Migration Guide
 
-Mock & Replay Harness **v2.0.0** preserves the v1.x core architecture, fixture file format (`schemaVersion: 1`), and public APIs while adding Smart Request Matching, Stateful Replay Sessions, Request Sequencing & Polling, and Automatic Secret Sanitization.
-
-## Compatibility Summary
-
-- **Existing v1.x fixture files**: Fully compatible with no manual conversion required.
-- **Existing v1.x top-level options** (`ignoreFields`, `ignoreQueryParams`, `matchHeaders`, `redactKeys`): Still accepted and automatically mapped into the new modular v2 configuration.
-- **Existing exports** (`MockReplayEngine`, `FixtureStore`, `installHarness`, `installFetchHarness`, `installXHRHarness`, `mockReplayVitePlugin`, `buildRequestSignature`, `normalizeUrl`, `scrubObject`, `MockReplayMissError`): All preserved.
+Mock & Replay Harness prioritizes backward compatibility across major releases. Existing v1.x and v2.x REST fixture files (`schemaVersion: 1`) and public APIs continue to work seamlessly in **v3.0.0** and **v4.0.0**.
 
 ---
 
-## Notable Behavioral Improvements to Know
+## Upgrading from v3.0.0 → v4.0.0 (Real-Time Communication & Effortless DX)
 
-### 1. Multiple Recordings per Endpoint (Sequencing Enabled by Default)
+### Compatibility Summary
 
-- **v1.x**: Recording the same request signature twice overwrote the previous fixture.
-- **v2.0.0**: `sequencing.enabled` defaults to `true`. Recording multiple calls to the same endpoint preserves all responses in sequence (`sequenceIndex: 0, 1, 2, ...`). During replay, each call consumes the next response in order, and once exhausted defaults to `onExhausted: "repeat-last"` (so single-fixture endpoints behave identically to v1.x).
+- **Existing HTTP fixtures (REST, JSON-RPC, GraphQL)**: 100% compatible with no changes required. Real-time sessions are stored under an optional top-level `realtimeSessions` array in the same fixture file.
+- **Native APIs**: `WebSocket` and `EventSource` interception is enabled automatically in `installHarness()` and `mockReplay()`, while `passthrough` mode returns native `WebSocket` and `EventSource` instances completely untouched.
+- **Vite HMR Safety**: The Vite plugin automatically excludes `"vite-hmr"` WebSocket subprotocols so Vite Hot Module Replacement continues functioning normally.
 
-To restore v1.x single-entry overwrite behavior:
+### New Simplified Vite Entry Point
 
-```js
-installHarness({
-  mode: "record",
-  sequencing: {
-    enabled: false
-  }
-});
-```
-
-### 2. Stricter Secret Sanitization (Including Signatures & Query Params)
-
-- **v1.x**: Only redacted a small list of exact header/body keys; secrets in query parameters, camelCase fields (`accessToken`, `refreshToken`, `sessionId`), embedded `Bearer` tokens, or request signatures were not fully redacted.
-- **v2.0.0**: Sanitization runs automatically on headers, bodies, JSON strings, URL query parameters, embedded `Bearer`/`Basic`/JWT tokens, **and** request signatures computed by `MockReplayEngine`.
-- If you have v1 fixtures whose `signature` field literally contained a sensitive body field (such as a raw `password` in `POST /api/login`), re-record those fixtures so secrets are removed from disk and signatures match the sanitized v2 format.
-
-### 3. Eager Configuration Validation
-
-- **v1.x**: Invalid option values (e.g., an unknown `mode` or negative `replayDelayMs`) were silently ignored or fell back later.
-- **v2.0.0**: Invalid configuration values now throw `MockReplayConfigError` immediately when constructing `MockReplayEngine`, calling `installHarness`, or initializing `mockReplayVitePlugin`.
-
----
-
-## Migrating Configuration to v2 Style
-
-### Before (v1.x)
+You can now import `mockReplay` directly from `mock-replay-harness` and pass `fixturesDir`:
 
 ```js
+// Before (v2.x / v3.0.0) — still fully supported!
+import { mockReplayVitePlugin } from "mock-replay-harness/vite";
 mockReplayVitePlugin({
-  mode: "replay",
-  fixtureFile: "fixtures/session.json",
-  include: ["/api"],
-  ignoreFields: ["timestamp", "_t"],
-  ignoreQueryParams: ["_t", "timestamp"],
-  matchHeaders: ["accept-language"],
-  redactKeys: ["authorization", "token", "password", "ssn"]
+  mode: process.env.MOCK_REPLAY_MODE || "replay",
+  fixtureFile: "fixtures/mock-replay-session.json",
+});
+
+// Recommended in v4.0.0
+import { mockReplay } from "mock-replay-harness";
+mockReplay({
+  mode: "auto",
+  fixturesDir: "./fixtures",
 });
 ```
 
-### After (v2.0.0 Recommended)
+> Note: `mockReplayVitePlugin` and `mockReplayHarness` remain exported as backward-compatible aliases (defaulting to `mode: "replay"` when `mode` is omitted), while `mockReplay()` defaults to `mode: "auto"` when `mode` and `MOCK_REPLAY_MODE` are both omitted.
 
-```js
-mockReplayVitePlugin({
-  mode: "replay",
-  fixtureFile: "fixtures/session.json",
-  include: ["/api"],
-  matching: {
-    ignoreQueryParams: ["_t", "timestamp", "nonce"],
-    ignoreBodyFields: ["timestamp", "requestId"],
-    ignoreHeaders: ["x-request-id"],
-    matchHeaders: ["accept-language"],
-    ignorePaths: ["$.metadata.generatedAt"]
-  },
-  sequencing: {
-    enabled: true,
-    onExhausted: "repeat-last"
-  },
-  stateful: {
-    enabled: true,
-    isolateSessions: true
-  },
-  sanitization: {
-    enabled: true,
-    fields: ["ssn"], // Automatically merged with comprehensive built-in defaults
-    replacement: "[REDACTED]"
-  }
-});
-```
+### Opting Out of Real-Time Interception
 
----
-
-## Adopting New v2.0.0 Capabilities
-
-### Resetting State Between Tests
-
-In test suites replaying stateful workflows or polling endpoints, reset session cursors between runs:
-
-```js
-afterEach(() => {
-  harness.resetSession();
-});
-```
-
-### Opting Into Exact-Match Mode
-
-If you want zero query/body normalization or key sorting:
+If a test suite or app only wants HTTP interception:
 
 ```js
 installHarness({
   mode: "replay",
   fixtures,
-  matching: {
-    exact: true
-  }
+  realtime: false, // or { websocket: false, sse: false }
 });
 ```
+
+### Cleaning Up Real-Time Timers in Tests
+
+Always call `harness.uninstall()` (or `harness.stopAllRealtime()`) in `afterEach` so long-running WebSocket/SSE replay timers are immediately cancelled.
+
+---
+
+## Upgrading from v2.x → v3.0.0 (Multi-Protocol Support: JSON-RPC 2.0 & GraphQL)
+
+### Compatibility Summary
+
+- **REST / Fetch / XHR**: Unchanged signatures (`GET::/api/users::null`, etc.) and identical matching behavior.
+- **Auto-Detection**: JSON-RPC 2.0 and GraphQL protocol matchers are enabled by default and only activate on structurally valid JSON-RPC 2.0 (`jsonrpc: "2.0"` + string `method`) or valid GraphQL documents. Plain REST bodies such as `{ query: "books" }` remain matched as REST.
+- **If you previously recorded JSON-RPC or GraphQL calls as raw REST fixtures in v2.x**:
+  - Re-record them in v3.0.0 to benefit from dynamic JSON-RPC ID syncing, GraphQL formatting insensitivity, and batch resolution — **or** disable the protocol matcher to keep legacy raw-body REST signatures:
+
+```js
+installHarness({
+  mode: "replay",
+  fixtures: legacyV2Fixtures,
+  protocols: {
+    jsonRpc: false,
+    graphql: false,
+  },
+});
+```
+
+### Stricter Mode Validation in Vite Plugin
+
+In v2.x, passing an unrecognized `mode` string to `mockReplayVitePlugin()` silently fell back to `"replay"`. In v3.0.0+/v4.0.0, invalid `mode` values (whether in options or `MOCK_REPLAY_MODE`) throw `MockReplayConfigError` immediately with clear guidance.
+
+---
+
+## Upgrading from v1.x → v2.0.0
+
+Mock & Replay Harness **v2.0.0** preserved the v1.x core architecture, fixture file format (`schemaVersion: 1`), and public APIs while adding Smart Request Matching, Stateful Replay Sessions, Request Sequencing & Polling, and Automatic Secret Sanitization.
+
+### Compatibility Summary
+
+- **Existing v1.x fixture files**: Fully compatible with no manual conversion required.
+- **Existing v1.x top-level options** (`ignoreFields`, `ignoreQueryParams`, `matchHeaders`, `redactKeys`): Still accepted and automatically mapped into the modular configuration.
+- **Existing exports** (`MockReplayEngine`, `FixtureStore`, `installHarness`, `installFetchHarness`, `installXHRHarness`, `mockReplayVitePlugin`, `buildRequestSignature`, `normalizeUrl`, `scrubObject`, `MockReplayMissError`): All preserved.
+
+### Notable Behavioral Changes in v2.0.0
+
+1. **Sequencing enabled by default**: `sequencing.enabled` defaults to `true` (with `onExhausted: "repeat-last"`). To restore v1.x single-entry overwrite behavior, set `sequencing: { enabled: false }`.
+2. **Stricter secret sanitization**: Redacts secrets across headers, bodies, JSON strings, URL query parameters, embedded Bearer/Basic/JWT tokens, and request signatures.
+3. **Eager configuration validation**: Invalid option values throw `MockReplayConfigError` immediately.
+4. **Resetting session state between tests**: Call `harness.resetSession()` in `afterEach()` for deterministic stateful test runs.

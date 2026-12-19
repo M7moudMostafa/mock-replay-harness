@@ -9,8 +9,14 @@ const STRIPPED_REPLAY_HEADERS = new Set([
   "transfer-encoding"
 ]);
 
-function sleep(ms) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
+function sleep(ms, activeTimers) {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      activeTimers.delete(timer);
+      resolve();
+    }, ms);
+    activeTimers.add(timer);
+  });
 }
 
 function parseRawBody(raw) {
@@ -123,12 +129,19 @@ export function installFetchHarness(optionsOrEngine = {}) {
 
   const rawOriginalFetch = target.fetch;
   const originalFetch = rawOriginalFetch.bind(target);
+  const activeTimers = new Set();
 
   target.fetch = async function harnessedFetch(input, init = {}) {
+    // Fast-path passthrough: zero interference with native fetch behavior
+    if (engine.isPassthroughMode()) {
+      engine.notifyPassthrough();
+      return originalFetch(input, init);
+    }
+
     const reqDetails = await extractRequestDetails(input, init);
 
     if (!engine.shouldIntercept(reqDetails.url)) {
-      engine.notifyPassthrough();
+      engine.notifyPassthrough({ method: reqDetails.method, url: reqDetails.url });
       return originalFetch(input, init);
     }
 
@@ -145,11 +158,13 @@ export function installFetchHarness(optionsOrEngine = {}) {
           occurrence: matchResult.occurrence,
           exhausted: matchResult.exhausted,
           fallback: matchResult.fallback,
+          protocol: matchResult.protocol,
+          label: matchResult.label,
           method: reqDetails.method,
           url: reqDetails.url
         });
         if (engine.replayDelayMs > 0) {
-          await sleep(engine.replayDelayMs);
+          await sleep(engine.replayDelayMs, activeTimers);
         }
         return buildReplayResponse(entry);
       }
@@ -159,7 +174,10 @@ export function installFetchHarness(optionsOrEngine = {}) {
           sessionId: matchResult.sessionId,
           occurrence: matchResult.occurrence,
           exhausted: matchResult.exhausted,
-          total: matchResult.total
+          total: matchResult.total,
+          protocol: matchResult.protocol,
+          label: matchResult.label,
+          diagnostics: matchResult.diagnostics
         });
 
         if (matchResult.exhausted) {
@@ -170,7 +188,9 @@ export function installFetchHarness(optionsOrEngine = {}) {
             {
               sessionId: matchResult.sessionId,
               occurrence: matchResult.occurrence,
-              total: matchResult.total
+              total: matchResult.total,
+              protocol: matchResult.protocol,
+              diagnostics: matchResult.diagnostics
             }
           );
         }
@@ -181,7 +201,9 @@ export function installFetchHarness(optionsOrEngine = {}) {
           reqDetails.url,
           {
             sessionId: matchResult.sessionId,
-            occurrence: matchResult.occurrence
+            occurrence: matchResult.occurrence,
+            protocol: matchResult.protocol,
+            diagnostics: matchResult.diagnostics
           }
         );
       }
@@ -197,17 +219,19 @@ export function installFetchHarness(optionsOrEngine = {}) {
 
     let responseBody = null;
     if (!NULL_BODY_STATUSES.has(cloned.status)) {
+      const text = await cloned.text();
       if (
-        contentType.toLowerCase().includes("application/json") ||
-        contentType.toLowerCase().includes("+json")
+        text !== "" &&
+        (contentType.toLowerCase().includes("application/json") ||
+          contentType.toLowerCase().includes("+json"))
       ) {
         try {
-          responseBody = await cloned.json();
+          responseBody = JSON.parse(text);
         } catch {
-          responseBody = await cloned.text();
+          responseBody = text;
         }
       } else {
-        responseBody = await cloned.text();
+        responseBody = text;
       }
     }
 
@@ -227,6 +251,10 @@ export function installFetchHarness(optionsOrEngine = {}) {
   };
 
   return function uninstallFetchHarness() {
+    for (const timer of activeTimers) {
+      clearTimeout(timer);
+    }
+    activeTimers.clear();
     target.fetch = rawOriginalFetch;
   };
 }

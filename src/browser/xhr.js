@@ -54,6 +54,7 @@ export function installXHRHarness(optionsOrEngine = {}) {
   }
 
   const OriginalXHR = target.XMLHttpRequest;
+  const activeTimers = new Set();
 
   class HarnessedXMLHttpRequest {
     static UNSENT = 0;
@@ -215,6 +216,7 @@ export function installXHRHarness(optionsOrEngine = {}) {
       this._aborted = true;
       if (this._timer !== null) {
         clearTimeout(this._timer);
+        activeTimers.delete(this._timer);
         this._timer = null;
       }
       if (this._realXhr) {
@@ -237,7 +239,7 @@ export function installXHRHarness(optionsOrEngine = {}) {
       };
 
       if (!engine.shouldIntercept(this._url)) {
-        engine.notifyPassthrough();
+        engine.notifyPassthrough({ method: this._method, url: this._url });
         this._forwardToRealXHR(body, false, reqDetails);
         return;
       }
@@ -255,6 +257,8 @@ export function installXHRHarness(optionsOrEngine = {}) {
             occurrence: matchResult.occurrence,
             exhausted: matchResult.exhausted,
             fallback: matchResult.fallback,
+            protocol: matchResult.protocol,
+            label: matchResult.label,
             method: this._method,
             url: this._url
           });
@@ -267,17 +271,24 @@ export function installXHRHarness(optionsOrEngine = {}) {
             sessionId: matchResult.sessionId,
             occurrence: matchResult.occurrence,
             exhausted: matchResult.exhausted,
-            total: matchResult.total
+            total: matchResult.total,
+            protocol: matchResult.protocol,
+            label: matchResult.label,
+            diagnostics: matchResult.diagnostics
           });
           const err = matchResult.exhausted
             ? new MockReplaySequenceExhaustedError(signature, this._method, this._url, {
                 sessionId: matchResult.sessionId,
                 occurrence: matchResult.occurrence,
-                total: matchResult.total
+                total: matchResult.total,
+                protocol: matchResult.protocol,
+                diagnostics: matchResult.diagnostics
               })
             : new MockReplayMissError(signature, this._method, this._url, {
                 sessionId: matchResult.sessionId,
-                occurrence: matchResult.occurrence
+                occurrence: matchResult.occurrence,
+                protocol: matchResult.protocol,
+                diagnostics: matchResult.diagnostics
               });
           this._deliverMissError(err);
           return;
@@ -285,6 +296,16 @@ export function installXHRHarness(optionsOrEngine = {}) {
       }
 
       this._forwardToRealXHR(body, true, reqDetails);
+    }
+
+    _schedule(fn, delay) {
+      const timer = setTimeout(() => {
+        activeTimers.delete(timer);
+        this._timer = null;
+        fn();
+      }, delay);
+      this._timer = timer;
+      activeTimers.add(timer);
     }
 
     _deliverReplayedEntry(entry) {
@@ -342,7 +363,7 @@ export function installXHRHarness(optionsOrEngine = {}) {
       if (!this._async) {
         complete();
       } else {
-        this._timer = setTimeout(complete, Math.max(0, engine.replayDelayMs));
+        this._schedule(complete, Math.max(0, engine.replayDelayMs));
       }
     }
 
@@ -365,7 +386,7 @@ export function installXHRHarness(optionsOrEngine = {}) {
       if (!this._async) {
         fail();
       } else {
-        this._timer = setTimeout(fail, 0);
+        this._schedule(fail, 0);
       }
     }
 
@@ -431,8 +452,9 @@ export function installXHRHarness(optionsOrEngine = {}) {
         } else {
           const text = realXhr.responseText;
           if (
-            contentType.toLowerCase().includes("application/json") ||
-            contentType.toLowerCase().includes("+json")
+            text !== "" &&
+            (contentType.toLowerCase().includes("application/json") ||
+              contentType.toLowerCase().includes("+json"))
           ) {
             try {
               responseBody = JSON.parse(text);
@@ -456,7 +478,11 @@ export function installXHRHarness(optionsOrEngine = {}) {
             },
             durationMs
           )
-        );
+        ).catch((err) => {
+          engine.logger.warn(
+            `Failed to record XHR response: ${err instanceof Error ? err.message : String(err)}`
+          );
+        });
         void recordPromise.finally(finalize);
       });
 
@@ -473,6 +499,10 @@ export function installXHRHarness(optionsOrEngine = {}) {
   target.XMLHttpRequest = HarnessedXMLHttpRequest;
 
   return function uninstallXHRHarness() {
+    for (const timer of activeTimers) {
+      clearTimeout(timer);
+    }
+    activeTimers.clear();
     target.XMLHttpRequest = OriginalXHR;
   };
 }
