@@ -26,6 +26,7 @@ function readBody(req) {
 
 function startMultiProtocolServer() {
   let requests = 0;
+  const sockets = new Set();
 
   const server = http.createServer(async (req, res) => {
     requests += 1;
@@ -116,6 +117,12 @@ function startMultiProtocolServer() {
     res.end(JSON.stringify({ error: "Not Found" }));
   });
 
+  server.on("connection", (socket) => {
+    sockets.add(socket);
+    socket.on("close", () => sockets.delete(socket));
+  });
+
+  let closed = false;
   return new Promise((resolve) => {
     server.listen(0, "127.0.0.1", () => {
       const addr = server.address();
@@ -123,7 +130,16 @@ function startMultiProtocolServer() {
       resolve({
         url: `http://127.0.0.1:${port}`,
         getRequestCount: () => requests,
-        close: () => new Promise((done) => server.close(() => done()))
+        close: () => {
+          if (closed) return Promise.resolve();
+          closed = true;
+          return new Promise((done) => {
+            server.close(() => done());
+            server.closeAllConnections?.();
+            for (const socket of sockets) socket.destroy();
+            sockets.clear();
+          });
+        }
       });
     });
   });

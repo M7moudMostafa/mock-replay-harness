@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { installSSEHarness, installWebSocketHarness } from "../src/browser/index.js";
 import {
   createNodeFetchEventSourceClass,
+  createNodeWebSocketClientClass,
   startLocalSSEServer,
   startLocalWebSocketServer
 } from "./helpers/realtime-servers.js";
@@ -21,6 +22,11 @@ afterEach(async () => {
 
 describe("Real-Time Integration Tests (Real Local WebSocket & SSE Servers)", () => {
   it("records against a real local WebSocket server (text + binary), shuts down server, and replays 100% offline", async () => {
+    // Node.js 22+ provides native globalThis.WebSocket; on Node 18/20 fall back to a real RFC 6455 TCP client
+    if (typeof globalThis.WebSocket !== "function") {
+      globalThis.WebSocket = createNodeWebSocketClientClass();
+    }
+
     const server = await startLocalWebSocketServer((client) => {
       client.sendText(JSON.stringify({ event: "connected", server: "local-rfc6455" }));
       client.onMessage((payload, isBinary) => {

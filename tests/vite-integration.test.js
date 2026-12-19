@@ -10,6 +10,13 @@ import { mockReplay, mockReplayVitePlugin } from "../src/vite/index.js";
 
 const cleanupTasks = [];
 
+async function closeViteServer(server) {
+  if (!server) return;
+  const closePromise = server.close();
+  server.httpServer?.closeAllConnections?.();
+  await closePromise;
+}
+
 afterEach(async () => {
   while (cleanupTasks.length > 0) {
     const fn = cleanupTasks.pop();
@@ -19,6 +26,7 @@ afterEach(async () => {
 
 function startMockBackend() {
   let count = 0;
+  const sockets = new Set();
   const server = http.createServer((req, res) => {
     count += 1;
     if (req.url?.startsWith("/api/tasks") && req.method === "GET") {
@@ -29,7 +37,12 @@ function startMockBackend() {
     res.writeHead(404, { "Content-Type": "application/json" });
     res.end(JSON.stringify({ error: "Not found" }));
   });
+  server.on("connection", (socket) => {
+    sockets.add(socket);
+    socket.on("close", () => sockets.delete(socket));
+  });
 
+  let closed = false;
   return new Promise((resolve) => {
     server.listen(0, "127.0.0.1", () => {
       const addr = server.address();
@@ -37,10 +50,16 @@ function startMockBackend() {
       resolve({
         url: `http://127.0.0.1:${port}`,
         requestCount: () => count,
-        close: () =>
-          new Promise((resClose) => {
+        close: () => {
+          if (closed) return Promise.resolve();
+          closed = true;
+          return new Promise((resClose) => {
             server.close(() => resClose());
-          })
+            server.closeAllConnections?.();
+            for (const socket of sockets) socket.destroy();
+            sockets.clear();
+          });
+        }
       });
     });
   });
@@ -79,7 +98,13 @@ describe("Vite Plugin Integration (Record -> Persist -> Stop Backend -> Replay)"
     const recordAddr = recordServer.httpServer?.address();
     const recordPort = typeof recordAddr === "object" && recordAddr ? recordAddr.port : 0;
     const viteRecordUrl = `http://127.0.0.1:${recordPort}`;
-    cleanupTasks.push(() => recordServer.close());
+    let recordClosed = false;
+    const closeRecord = async () => {
+      if (recordClosed) return;
+      recordClosed = true;
+      await closeViteServer(recordServer);
+    };
+    cleanupTasks.push(closeRecord);
 
     const statusRes = await fetch(`${viteRecordUrl}/__mock_replay/status`);
     const statusJson = await statusRes.json();
@@ -119,7 +144,7 @@ describe("Vite Plugin Integration (Record -> Persist -> Stop Backend -> Replay)"
     expect(store.count()).toBe(1);
 
     await backend.close();
-    await recordServer.close();
+    await closeRecord();
 
     const replayServer = await createServer({
       root: tmpRoot,
@@ -137,7 +162,7 @@ describe("Vite Plugin Integration (Record -> Persist -> Stop Backend -> Replay)"
     const replayAddr = replayServer.httpServer?.address();
     const replayPort = typeof replayAddr === "object" && replayAddr ? replayAddr.port : 0;
     const viteReplayUrl = `http://127.0.0.1:${replayPort}`;
-    cleanupTasks.push(() => replayServer.close());
+    cleanupTasks.push(() => closeViteServer(replayServer));
 
     const htmlRes = await fetch(`${viteReplayUrl}/`);
     const html = await htmlRes.text();
@@ -223,7 +248,7 @@ describe("Vite Plugin Integration (Record -> Persist -> Stop Backend -> Replay)"
     const addr = server.httpServer?.address();
     const port = typeof addr === "object" && addr ? addr.port : 0;
     const viteUrl = `http://127.0.0.1:${port}`;
-    cleanupTasks.push(() => server.close());
+    cleanupTasks.push(() => closeViteServer(server));
 
     const statusRes = await fetch(`${viteUrl}/__mock_replay/status`);
     const statusJson = await statusRes.json();
@@ -303,7 +328,7 @@ describe("Vite Plugin Integration (Record -> Persist -> Stop Backend -> Replay)"
     const addr = server.httpServer?.address();
     const port = typeof addr === "object" && addr ? addr.port : 0;
     const viteUrl = `http://127.0.0.1:${port}`;
-    cleanupTasks.push(() => server.close());
+    cleanupTasks.push(() => closeViteServer(server));
 
     const statusRes = await fetch(`${viteUrl}/__mock_replay/status`);
     const statusJson = await statusRes.json();

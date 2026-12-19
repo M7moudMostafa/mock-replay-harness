@@ -76,7 +76,11 @@ jobs:
         run: npm ci
 
       - name: Install Vite ${{ matrix.vite }}
-        run: npm install --no-save vite@${{ matrix.vite }}
+        run: npm install --no-save --legacy-peer-deps vite@${{ matrix.vite }}
 
-      - name: Run Vite integration tests
+      - name: Run Vite compatibility test
+        run: node scripts/test-vite-compat.mjs
+
+      - name: Run Vite Vitest integration suite (Vite 5+)
+        if: matrix.vite != '4'
         run: npx vitest run tests/vite-integration.test.js

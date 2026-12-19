@@ -4,28 +4,38 @@ import { createSSEParser, formatSSEEvent } from "../../src/core/realtime/sse-par
 
 const WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
 
-function encodeWsFrame(opcode, payloadBuf) {
+function encodeWsFrame(opcode, payloadBuf, masked = false) {
   const payload = Buffer.isBuffer(payloadBuf) ? payloadBuf : Buffer.from(payloadBuf);
   const len = payload.length;
+  const maskBit = masked ? 0x80 : 0x00;
   let header;
 
   if (len < 126) {
     header = Buffer.alloc(2);
     header[0] = 0x80 | opcode;
-    header[1] = len;
+    header[1] = maskBit | len;
   } else if (len < 65536) {
     header = Buffer.alloc(4);
     header[0] = 0x80 | opcode;
-    header[1] = 126;
+    header[1] = maskBit | 126;
     header.writeUInt16BE(len, 2);
   } else {
     header = Buffer.alloc(10);
     header[0] = 0x80 | opcode;
-    header[1] = 127;
+    header[1] = maskBit | 127;
     header.writeBigUInt64BE(BigInt(len), 2);
   }
 
-  return Buffer.concat([header, payload]);
+  if (!masked) {
+    return Buffer.concat([header, payload]);
+  }
+
+  const maskKey = crypto.randomBytes(4);
+  const maskedPayload = Buffer.alloc(len);
+  for (let i = 0; i < len; i++) {
+    maskedPayload[i] = payload[i] ^ maskKey[i % 4];
+  }
+  return Buffer.concat([header, maskKey, maskedPayload]);
 }
 
 function decodeWsFrames(buffer) {
@@ -171,6 +181,7 @@ export function startLocalWebSocketServer(onConnection) {
     onConnection(client, req);
   });
 
+  let closed = false;
   return new Promise((resolve) => {
     server.listen(0, "127.0.0.1", () => {
       const addr = server.address();
@@ -178,12 +189,16 @@ export function startLocalWebSocketServer(onConnection) {
       resolve({
         port,
         url: `ws://127.0.0.1:${port}`,
-        close: () =>
-          new Promise((resClose) => {
+        close: () => {
+          if (closed) return Promise.resolve();
+          closed = true;
+          return new Promise((resClose) => {
+            server.close(() => resClose());
+            server.closeAllConnections?.();
             for (const s of sockets) s.destroy();
             sockets.clear();
-            server.close(() => resClose());
-          })
+          });
+        }
       });
     });
   });
@@ -230,6 +245,7 @@ export function startLocalSSEServer(onStream) {
     onStream(stream, req);
   });
 
+  let closed = false;
   return new Promise((resolve) => {
     server.listen(0, "127.0.0.1", () => {
       const addr = server.address();
@@ -238,15 +254,184 @@ export function startLocalSSEServer(onStream) {
         port,
         url: `http://127.0.0.1:${port}`,
         getConnectionCount: () => connectionCount,
-        close: () =>
-          new Promise((resClose) => {
+        close: () => {
+          if (closed) return Promise.resolve();
+          closed = true;
+          return new Promise((resClose) => {
             for (const r of activeResponses) r.end();
             activeResponses.clear();
             server.close(() => resClose());
-          })
+            server.closeAllConnections?.();
+          });
+        }
       });
     });
   });
+}
+
+/**
+ * Lightweight spec-compliant RFC 6455 WebSocket client built on Node's `node:http`
+ * for real TCP WebSocket integration tests on Node.js 18/20 (where global WebSocket is absent).
+ */
+export function createNodeWebSocketClientClass() {
+  return class NodeRFC6455WebSocket extends EventTarget {
+    static CONNECTING = 0;
+    static OPEN = 1;
+    static CLOSING = 2;
+    static CLOSED = 3;
+
+    CONNECTING = 0;
+    OPEN = 1;
+    CLOSING = 2;
+    CLOSED = 3;
+
+    constructor(url, protocols) {
+      super();
+      this.url = String(url);
+      this.readyState = NodeRFC6455WebSocket.CONNECTING;
+      this.protocol = "";
+      this.extensions = "";
+      this.bufferedAmount = 0;
+      this.binaryType = "blob";
+      this._socket = null;
+      this._closeEmitted = false;
+      this._pendingClose = { code: 1000, reason: "", wasClean: true };
+
+      const parsed = new URL(this.url);
+      const protocolList =
+        protocols === undefined
+          ? []
+          : Array.isArray(protocols)
+            ? protocols.map(String)
+            : [String(protocols)];
+
+      const wsKey = crypto.randomBytes(16).toString("base64");
+      const req = http.request({
+        hostname: parsed.hostname,
+        port: parsed.port || (parsed.protocol === "wss:" ? 443 : 80),
+        path: `${parsed.pathname}${parsed.search}`,
+        method: "GET",
+        headers: {
+          Connection: "Upgrade",
+          Upgrade: "websocket",
+          "Sec-WebSocket-Key": wsKey,
+          "Sec-WebSocket-Version": "13",
+          ...(protocolList.length > 0 ? { "Sec-WebSocket-Protocol": protocolList.join(", ") } : {})
+        }
+      });
+
+      req.on("upgrade", (res, socket, head) => {
+        this._socket = socket;
+        this.protocol = res.headers["sec-websocket-protocol"] || "";
+        this.readyState = NodeRFC6455WebSocket.OPEN;
+        this.dispatchEvent(new Event("open"));
+
+        let recvBuffer = head && head.length > 0 ? Buffer.from(head) : Buffer.alloc(0);
+
+        const processBuffer = () => {
+          const { frames, remaining } = decodeWsFrames(recvBuffer);
+          recvBuffer = remaining;
+
+          for (const frame of frames) {
+            if (frame.opcode === 0x1) {
+              const text = frame.payload.toString("utf-8");
+              this.dispatchEvent(new MessageEvent("message", { data: text, origin: parsed.origin }));
+            } else if (frame.opcode === 0x2) {
+              const copy = new Uint8Array(frame.payload);
+              const data =
+                this.binaryType === "blob" && typeof Blob !== "undefined"
+                  ? new Blob([copy])
+                  : copy.buffer;
+              this.dispatchEvent(new MessageEvent("message", { data, origin: parsed.origin }));
+            } else if (frame.opcode === 0x9) {
+              if (!socket.destroyed) {
+                socket.write(encodeWsFrame(0xa, frame.payload, true));
+              }
+            } else if (frame.opcode === 0x8) {
+              const code = frame.payload.length >= 2 ? frame.payload.readUInt16BE(0) : 1000;
+              const reason =
+                frame.payload.length > 2 ? frame.payload.subarray(2).toString("utf-8") : "";
+              this._pendingClose = { code, reason, wasClean: true };
+              if (!socket.destroyed) socket.end();
+            }
+          }
+        };
+
+        if (recvBuffer.length > 0) {
+          processBuffer();
+        }
+
+        socket.on("data", (chunk) => {
+          recvBuffer = Buffer.concat([recvBuffer, chunk]);
+          processBuffer();
+        });
+
+        socket.on("close", () => {
+          this._emitClose(
+            this._pendingClose.code,
+            this._pendingClose.reason,
+            this._pendingClose.wasClean
+          );
+        });
+
+        socket.on("error", () => {
+          this.dispatchEvent(new Event("error"));
+          this._emitClose(1006, "", false);
+        });
+      });
+
+      req.on("error", () => {
+        this.dispatchEvent(new Event("error"));
+        this._emitClose(1006, "", false);
+      });
+
+      req.end();
+    }
+
+    _emitClose(code, reason, wasClean) {
+      if (this._closeEmitted) return;
+      this._closeEmitted = true;
+      this.readyState = NodeRFC6455WebSocket.CLOSED;
+      const ev = new Event("close");
+      Object.defineProperties(ev, {
+        code: { value: code, enumerable: true, configurable: true },
+        reason: { value: reason, enumerable: true, configurable: true },
+        wasClean: { value: wasClean, enumerable: true, configurable: true }
+      });
+      this.dispatchEvent(ev);
+    }
+
+    send(data) {
+      if (!this._socket || this._socket.destroyed) return;
+      if (typeof data === "string") {
+        this._socket.write(encodeWsFrame(0x1, Buffer.from(data, "utf-8"), true));
+      } else if (data instanceof ArrayBuffer) {
+        this._socket.write(encodeWsFrame(0x2, Buffer.from(new Uint8Array(data)), true));
+      } else if (ArrayBuffer.isView(data)) {
+        this._socket.write(
+          encodeWsFrame(0x2, Buffer.from(data.buffer, data.byteOffset, data.byteLength), true)
+        );
+      } else {
+        this._socket.write(encodeWsFrame(0x1, Buffer.from(String(data), "utf-8"), true));
+      }
+    }
+
+    close(code = 1000, reason = "") {
+      if (this.readyState === NodeRFC6455WebSocket.CLOSED) return;
+      this.readyState = NodeRFC6455WebSocket.CLOSING;
+      this._pendingClose = { code, reason, wasClean: true };
+      if (this._socket && !this._socket.destroyed) {
+        const reasonBuf = Buffer.from(reason, "utf-8");
+        const payload = Buffer.alloc(2 + reasonBuf.length);
+        payload.writeUInt16BE(code, 0);
+        reasonBuf.copy(payload, 2);
+        this._socket.write(encodeWsFrame(0x8, payload, true));
+        this._socket.end();
+      } else {
+        this._emitClose(code, reason, true);
+      }
+    }
+  };
 }
 
 /**
