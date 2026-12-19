@@ -438,7 +438,9 @@ All options work consistently across `new MockReplayEngine(options)`, `installHa
     isolateSessions: true,
     recordHistory: true,
     defaultSessionId: "default",
-    sessionHeader: null         // Optional request header name for session routing
+    sessionHeader: null,        // Optional request header name for session routing
+    scenario: "default",        // Active named scenario ("default", "empty", "error", ...)
+    scenarioHeader: null        // Optional request header name for scenario routing
   },
 
   // Automatic Secret Sanitization (v2)
@@ -488,8 +490,9 @@ In addition to all options above:
 | Entry Point | Environment | Key Exports |
 | --- | --- | --- |
 | `mock-replay-harness` | Node / Browser (conditional) | Full API in Node; browser-safe API in browsers |
-| `mock-replay-harness/core` | Node / Universal | `MockReplayEngine`, `FixtureStore`, `buildRequestSignature`, `normalizeUrl`, `normalizeRequest`, `createRequestMatcher`, `createSanitizer`, `sanitizeValue`, `scrubObject`, `normalizeHeaders`, `normalizeConfig`, `MockReplayMissError`, `MockReplaySequenceExhaustedError`, `MockReplayConfigError` |
+| `mock-replay-harness/core` | Node / Universal | `MockReplayEngine`, `FixtureStore`, `createSeedFixture`, `generateFixturesFromOpenApi`, `buildRequestSignature`, `normalizeUrl`, `normalizeRequest`, `createRequestMatcher`, `createSanitizer`, `sanitizeValue`, `scrubObject`, `normalizeHeaders`, `normalizeConfig`, `MockReplayMissError`, `MockReplaySequenceExhaustedError`, `MockReplayConfigError` |
 | `mock-replay-harness/browser` | Browser (zero Node imports) | `installHarness`, `installFetchHarness`, `installXHRHarness`, plus all browser-safe core exports |
+| `mock-replay-harness/server` | Node.js (Next.js / SSR) | `installServerHarness` (Node `fetch` interception backed by `FixtureStore`) |
 | `mock-replay-harness/vite` | Node (Vite) | `mockReplayVitePlugin`, `mockReplayHarness`, `FixtureStore` |
 
 ### `MockReplayEngine` & `installHarness` Controller Methods
@@ -511,14 +514,56 @@ In addition to all options above:
 
 ## CLI
 
-Inspect, gather statistics, validate, or clear local fixture files from the terminal:
+Inspect, seed, import OpenAPI specs, validate, or clear local fixture files from the terminal:
 
 ```bash
 npx mock-replay-harness inspect fixtures/mock-replay-session.json
 npx mock-replay-harness stats fixtures/mock-replay-session.json
 npx mock-replay-harness validate fixtures/mock-replay-session.json
 npx mock-replay-harness clear fixtures/mock-replay-session.json
+
+# Seed fixtures before the backend endpoint exists (Contract-First)
+npx mock-replay-harness seed GET /api/users --body ./samples/users.json --status 200
+npx mock-replay-harness seed GET /api/users --scenario empty --body '{"users":[]}'
+npx mock-replay-harness seed GET /api/users --scenario error --status 500 --body '{"error":"Unavailable"}'
+
+# Import fixtures & named scenarios from an OpenAPI / Swagger JSON spec
+npx mock-replay-harness import-openapi ./openapi.json --file fixtures/mock-replay-session.json
 ```
+
+---
+
+## Contract-First Seeding & Named Scenarios
+
+Start building against an agreed API contract on day one — before the backend endpoint exists — and switch seamlessly to real recordings when ready:
+
+1. **Seed from sample JSON or OpenAPI**: Use `mock-replay-harness seed` or `mock-replay-harness import-openapi` (or `createSeedFixture` / `generateFixturesFromOpenApi` programmatically). Seeded entries are tagged with `seeded: true` and automatically sanitized.
+2. **Test multiple named scenarios**: Tag variants with `--scenario empty` or `--scenario error`, then switch at runtime with `harness.setScenario("empty")`, `MOCK_REPLAY_SCENARIO=error`, or the `stateful.scenarioHeader` request header. Untagged (`default`) endpoints continue working across scenarios.
+3. **Switch to real recordings**: When the backend is ready, run in `record` mode — real responses automatically replace `seeded: true` placeholders in `FixtureStore`.
+
+---
+
+## Next.js App Router (Server-Side Replay)
+
+In Next.js App Router, Server Components, Server Actions, and Route Handlers call `fetch()` on the **Node.js server** rather than in the browser. Use `installServerHarness` from `mock-replay-harness/server` in `src/instrumentation.js`:
+
+```js
+export async function register() {
+  if (process.env.NEXT_RUNTIME !== "nodejs") return;
+  const mode = process.env.MOCK_REPLAY_MODE;
+  if (!mode || mode === "passthrough" || globalThis.__NEXT_MOCK_REPLAY_HARNESS__) return;
+
+  const { installServerHarness } = await import("mock-replay-harness/server");
+  globalThis.__NEXT_MOCK_REPLAY_HARNESS__ = installServerHarness({
+    mode,
+    scenario: process.env.MOCK_REPLAY_SCENARIO || "default",
+    fixtureFile: "./fixtures/session.json",
+    include: ["https://api.example.com"]
+  });
+}
+```
+
+See the complete walkthrough in [`examples/nextjs-app-router/`](./examples/nextjs-app-router/README.md).
 
 ---
 

@@ -71,4 +71,92 @@ describe("Mock & Replay Harness CLI", () => {
     expect(clearOut).toContain("Cleared all fixtures");
     expect(new FixtureStore(fixtureFile).count()).toBe(0);
   });
+
+  it("seeds fixtures from sample JSON and imports fixtures from an OpenAPI spec", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mrh-cli-seed-"));
+    tempDirs.push(dir);
+    const fixtureFile = path.join(dir, "seeded.json");
+    const sampleBodyFile = path.join(dir, "sample-users.json");
+    const openApiFile = path.join(dir, "openapi.json");
+
+    fs.writeFileSync(sampleBodyFile, JSON.stringify({ users: [{ id: 1, name: "Ada" }] }), "utf-8");
+
+    const seedOut = execFileSync(
+      process.execPath,
+      [
+        cliPath,
+        "seed",
+        "GET",
+        "/api/users",
+        "--file",
+        fixtureFile,
+        "--body",
+        sampleBodyFile,
+        "--status",
+        "200"
+      ],
+      { encoding: "utf-8" }
+    );
+    expect(seedOut).toContain("Seeded [200] GET /api/users");
+
+    execFileSync(
+      process.execPath,
+      [
+        cliPath,
+        "seed",
+        "GET",
+        "/api/users",
+        "--file",
+        fixtureFile,
+        "--scenario",
+        "empty",
+        "--body",
+        '{"users":[]}'
+      ],
+      { encoding: "utf-8" }
+    );
+
+    const storeAfterSeed = new FixtureStore(fixtureFile);
+    expect(storeAfterSeed.count()).toBe(2);
+    expect(storeAfterSeed.entries[0].seeded).toBe(true);
+    expect(storeAfterSeed.entries[1].scenario).toBe("empty");
+
+    fs.writeFileSync(
+      openApiFile,
+      JSON.stringify({
+        openapi: "3.0.0",
+        paths: {
+          "/api/health": {
+            get: {
+              responses: {
+                "200": {
+                  description: "OK",
+                  content: {
+                    "application/json": {
+                      example: { status: "healthy" }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }),
+      "utf-8"
+    );
+
+    const importOut = execFileSync(
+      process.execPath,
+      [cliPath, "import-openapi", openApiFile, "--file", fixtureFile],
+      { encoding: "utf-8" }
+    );
+    expect(importOut).toContain("Imported 1 fixture(s)");
+    expect(new FixtureStore(fixtureFile).count()).toBe(3);
+
+    const inspectOut = execFileSync(process.execPath, [cliPath, "inspect", fixtureFile], {
+      encoding: "utf-8"
+    });
+    expect(inspectOut).toContain("[seeded]");
+    expect(inspectOut).toContain("[scenario: empty]");
+  });
 });

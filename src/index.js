@@ -11,6 +11,8 @@ export {
   buildRequestSignature,
   createRequestMatcher,
   createSanitizer,
+  createSeedFixture,
+  generateFixturesFromOpenApi,
   normalizeConfig,
   normalizeHeaders,
   normalizeRequest,
@@ -27,3 +29,5 @@ export {
 } from "./browser/index.js";
 
 export { mockReplayHarness, mockReplayVitePlugin } from "./vite/index.js";
+
+export { installServerHarness } from "./server/index.js";

@@ -293,12 +293,30 @@ export function normalizeStatefulConfig(options = {}) {
     );
   }
 
+  const scenario = st.scenario ?? options.scenario ?? "default";
+  if (typeof scenario !== "string" || scenario.trim() === "") {
+    throw new MockReplayConfigError(
+      `"stateful.scenario" must be a non-empty string.`,
+      "stateful.scenario"
+    );
+  }
+
+  const scenarioHeader = st.scenarioHeader ?? null;
+  if (scenarioHeader !== null && (typeof scenarioHeader !== "string" || scenarioHeader.trim() === "")) {
+    throw new MockReplayConfigError(
+      `"stateful.scenarioHeader" must be a non-empty string or null.`,
+      "stateful.scenarioHeader"
+    );
+  }
+
   return {
     enabled,
     isolateSessions,
     recordHistory,
     defaultSessionId,
-    sessionHeader: sessionHeader ? sessionHeader.toLowerCase() : null
+    sessionHeader: sessionHeader ? sessionHeader.toLowerCase() : null,
+    scenario: scenario.trim(),
+    scenarioHeader: scenarioHeader ? scenarioHeader.toLowerCase() : null
   };
 }
 

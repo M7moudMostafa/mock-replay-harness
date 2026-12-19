@@ -62,6 +62,7 @@ export class MockReplayEngine {
       defaultSessionId: config.stateful.defaultSessionId,
       recordHistory: config.stateful.recordHistory
     });
+    this.activeScenario = config.stateful.scenario;
 
     this.stats = {
       hits: 0,
@@ -167,40 +168,97 @@ export class MockReplayEngine {
     return this.sessions.getActiveSessionId();
   }
 
-  _getCandidates(signature, sessionId) {
+  resolveScenario(input, explicitScenario) {
+    if (explicitScenario !== undefined && explicitScenario !== null) {
+      return explicitScenario;
+    }
+    if (this.statefulConfig.scenarioHeader && input && input.headers) {
+      const normalizedHeaders = normalizeHeaders(input.headers);
+      const headerScenario = normalizedHeaders[this.statefulConfig.scenarioHeader];
+      if (typeof headerScenario === "string" && headerScenario.trim() !== "") {
+        return headerScenario.trim();
+      }
+    }
+    return this.activeScenario;
+  }
+
+  getScenario() {
+    return this.activeScenario;
+  }
+
+  setScenario(scenario) {
+    if (typeof scenario !== "string" || scenario.trim() === "") {
+      throw new MockReplayConfigError(`"scenario" must be a non-empty string.`, "scenario");
+    }
+    this.activeScenario = scenario.trim();
+  }
+
+  listScenarios() {
+    const scenarios = new Set(["default"]);
+    for (const bucket of this.fixtureBuckets.values()) {
+      for (const entry of bucket) {
+        if (entry.scenario) {
+          scenarios.add(entry.scenario);
+        }
+      }
+    }
+    return Array.from(scenarios);
+  }
+
+  _filterByScenario(entries, scenario) {
+    if (!entries || entries.length === 0) return [];
+    const target = scenario || "default";
+
+    if (target !== "default") {
+      const exactMatches = entries.filter((item) => item.scenario === target);
+      if (exactMatches.length > 0) {
+        return sortCandidates(exactMatches);
+      }
+    }
+
+    const defaultMatches = entries.filter(
+      (item) => item.scenario === undefined || item.scenario === null || item.scenario === "default"
+    );
+    return sortCandidates(defaultMatches);
+  }
+
+  _getCandidates(signature, sessionId, scenario = this.activeScenario) {
     const allForSig = this.fixtureBuckets.get(signature);
     if (!allForSig || allForSig.length === 0) {
       return [];
     }
 
     if (!this.statefulConfig.enabled || !this.statefulConfig.isolateSessions) {
-      return sortCandidates(allForSig);
+      return this._filterByScenario(allForSig, scenario);
     }
 
     const sessionSpecific = allForSig.filter((item) => item.sessionId === sessionId);
     if (sessionSpecific.length > 0) {
-      return sortCandidates(sessionSpecific);
+      return this._filterByScenario(sessionSpecific, scenario);
     }
 
     const defaultId = this.statefulConfig.defaultSessionId;
     const shared = allForSig.filter(
       (item) => item.sessionId === undefined || item.sessionId === null || item.sessionId === defaultId
     );
-    return sortCandidates(shared);
+    return this._filterByScenario(shared, scenario);
   }
 
   findMatch(input, options = {}) {
     const signature = this.computeSignature(input);
     const sessionId = this.resolveSessionId(input, options.sessionId);
+    const scenario = this.resolveScenario(input, options.scenario);
     const session = this.sessions.getOrCreateSession(sessionId);
-    const candidates = this._getCandidates(signature, sessionId);
+    const candidates = this._getCandidates(signature, sessionId, scenario);
+    const cursorKey = scenario && scenario !== "default" ? `${signature}@@${scenario}` : signature;
 
-    const resolution = session.resolveMatch(signature, candidates, input, this.sequencingConfig);
+    const resolution = session.resolveMatch(cursorKey, candidates, input, this.sequencingConfig);
 
     return {
       signature,
       entry: resolution.entry,
       sessionId,
+      scenario,
       sequenceIndex: resolution.sequenceIndex,
       occurrence: resolution.occurrence,
       exhausted: resolution.exhausted,
@@ -236,9 +294,29 @@ export class MockReplayEngine {
   _insertEntry(entry) {
     const bucket = this.fixtureBuckets.get(entry.signature) ?? [];
     const entrySession = entry.sessionId ?? null;
+    const entryScenario = entry.scenario ?? null;
+
+    if (!entry.seeded) {
+      const seededIdx = bucket.findIndex(
+        (item) =>
+          item.seeded === true &&
+          (item.sessionId ?? null) === entrySession &&
+          (item.scenario ?? null) === entryScenario &&
+          (item.sequenceIndex ?? 0) === (entry.sequenceIndex ?? 0)
+      );
+      if (seededIdx >= 0) {
+        bucket[seededIdx] = entry;
+        this.fixtureBuckets.set(entry.signature, bucket);
+        return;
+      }
+    }
 
     if (!this.sequencingConfig.enabled) {
-      const existingIndex = bucket.findIndex((item) => (item.sessionId ?? null) === entrySession);
+      const existingIndex = bucket.findIndex(
+        (item) =>
+          (item.sessionId ?? null) === entrySession &&
+          (item.scenario ?? null) === entryScenario
+      );
       if (existingIndex >= 0) {
         bucket[existingIndex] = entry;
       } else {
@@ -251,7 +329,9 @@ export class MockReplayEngine {
     if (typeof entry.sequenceIndex === "number") {
       const existingIndex = bucket.findIndex(
         (item) =>
-          (item.sessionId ?? null) === entrySession && item.sequenceIndex === entry.sequenceIndex
+          (item.sessionId ?? null) === entrySession &&
+          (item.scenario ?? null) === entryScenario &&
+          item.sequenceIndex === entry.sequenceIndex
       );
       if (existingIndex >= 0) {
         bucket[existingIndex] = entry;
@@ -269,6 +349,7 @@ export class MockReplayEngine {
     const signature = this.computeSignature(input);
     const method = (input.method || "GET").toUpperCase();
     const sessionId = this.resolveSessionId(input, options.sessionId);
+    const scenario = this.resolveScenario(input, options.scenario);
     const session = this.sessions.getOrCreateSession(sessionId);
 
     const { sequenceIndex, order } = session.nextRecordMetadata(
@@ -277,6 +358,7 @@ export class MockReplayEngine {
     );
 
     const isNonDefaultSession = sessionId !== this.statefulConfig.defaultSessionId;
+    const isNonDefaultScenario = scenario !== "default";
 
     const rawEntry = {
       signature,
@@ -284,6 +366,8 @@ export class MockReplayEngine {
       ...(typeof durationMs === "number" ? { durationMs } : {}),
       ...(this.sequencingConfig.enabled ? { sequenceIndex, order } : {}),
       ...(isNonDefaultSession ? { sessionId } : {}),
+      ...(isNonDefaultScenario ? { scenario } : {}),
+      ...(options.seeded ? { seeded: true } : {}),
       request: {
         method,
         url: input.url,

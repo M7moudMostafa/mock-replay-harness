@@ -4,6 +4,19 @@ All notable changes to **Mock & Replay Harness** will be documented in this file
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.1.0] - 2026-12-18
+
+### Added
+- **Contract-First Seeding & OpenAPI Import (`src/core/seeder.js`, `src/cli.js`)**:
+  - Added `mock-replay-harness seed <METHOD> <URL>` CLI command to generate sanitized fixtures from sample JSON files or inline JSON before a backend exists.
+  - Added `mock-replay-harness import-openapi <spec.json>` CLI command (and `createSeedFixture` / `generateFixturesFromOpenApi` core helpers) to generate seeded fixtures and scenarios from OpenAPI 3.x / Swagger 2.0 specs with `$ref` and schema synthesis.
+  - Seeded fixtures (`seeded: true`) are automatically replaced when real responses are recorded in `record` mode.
+- **Named Scenarios (`scenario`)**:
+  - Added `scenario` support across `MockReplayEngine`, `FixtureStore`, `installHarness`, `installServerHarness`, and `stateful.scenarioHeader` so developers can switch between `"default"`, `"empty"`, `"error"`, and custom scenarios while sharing untagged endpoints.
+- **Next.js App Router / Node Server Support (`mock-replay-harness/server`)**:
+  - Added `installServerHarness` (`src/server/index.js`) for server-side `fetch` interception backed by `FixtureStore` in Next.js App Router (`instrumentation.js`) and SSR environments.
+  - Added a complete Next.js App Router example in [`examples/nextjs-app-router/`](./examples/nextjs-app-router/README.md).
+
 ## [2.0.1] - 2026-12-18
 
 ### Added
