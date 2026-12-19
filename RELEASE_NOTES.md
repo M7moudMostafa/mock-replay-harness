@@ -1,8 +1,14 @@
-# Mock & Replay Harness v3.0.0 & v4.0.0 Release Notes
+# Mock & Replay Harness v4.0.1 Release Notes
 
-**Mock & Replay Harness v4.0.0** (`mock-replay-harness`) evolves the library into a unified, zero-dependency, multi-protocol and real-time recording and replay engine for frontend development and deterministic testing.
+**Mock & Replay Harness v4.0.1** (`mock-replay-harness`) is a patch release on top of the v3.0.0 / v4.0.0 multi-protocol and real-time engine, ensuring full CI and test compatibility across **Node.js 18, 20, 22, 24** and **Vite 4, 5, 6**.
 
-## What's New
+## What's Fixed in v4.0.1
+
+- **Node.js 18 & 20 WebSocket Integration Coverage**: Added a real RFC 6455 TCP WebSocket test client fallback when `globalThis.WebSocket` is absent (Node 18/20), while continuing to verify native `globalThis.WebSocket` on Node 22+.
+- **Node.js 18 HTTP Keep-Alive Teardown**: Ensured test HTTP/Vite/WS/SSE servers call `closeAllConnections()` and clean up tracked sockets during shutdown so idle undici keep-alive sockets never delay `server.close()`.
+- **Vite 4/5/6 Compatibility Matrix**: Added standalone `scripts/test-vite-compat.mjs` to validate `mockReplay()` across Vite 4, 5, and 6 cleanly in CI.
+
+## Highlights Included from v3.0.0 & v4.0.0
 
 ### v3.0.0 — Multi-Protocol Support (RPC & GraphQL Integration)
 
@@ -32,5 +38,5 @@
 ## Install
 
 ```bash
-npm install -D mock-replay-harness@4.0.0
+npm install -D mock-replay-harness@4.0.1
 ```

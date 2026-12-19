@@ -4,6 +4,16 @@ All notable changes to **Mock & Replay Harness** will be documented in this file
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [4.0.1] - 2026-12-19
+
+### Fixed
+- **Node.js 18 & 20 Real-Time Integration Compatibility (`tests/helpers/realtime-servers.js`, `tests/realtime-integration.test.js`)**:
+  - Added a spec-compliant RFC 6455 TCP WebSocket test client fallback (`createNodeWebSocketClientClass`) used automatically on Node.js 18/20 where global `WebSocket` is not enabled by default, while continuing to test native `globalThis.WebSocket` on Node.js 22+.
+- **Node.js 18 HTTP Keep-Alive Shutdown (`tests/vite-integration.test.js`, `tests/e2e-multi-protocol.test.js`, `tests/helpers/realtime-servers.js`)**:
+  - Ensured local test HTTP/Vite/WS/SSE servers invoke `closeAllConnections()` and clean up tracked sockets during teardown so idle undici keep-alive connections never stall `server.close()` on Node.js 18.
+- **Vite 4 Compatibility Verification (`scripts/test-vite-compat.mjs`, `.github/workflows/ci.yml`)**:
+  - Added a standalone Vite 4/5/6 compatibility smoke test (`scripts/test-vite-compat.mjs`) independent of Vitest's `vite >= 5` constraint and updated the GitHub Actions CI matrix to validate Vite 4, 5, and 6 cleanly.
+
 ## [4.0.0] - 2026-12-19
 
 **Release Identity:** WebSockets, Server-Sent Events & Effortless Developer Experience

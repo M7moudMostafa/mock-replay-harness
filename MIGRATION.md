@@ -1,6 +1,12 @@
 # Migration Guide
 
-Mock & Replay Harness prioritizes backward compatibility across major releases. Existing v1.x and v2.x REST fixture files (`schemaVersion: 1`) and public APIs continue to work seamlessly in **v3.0.0** and **v4.0.0**.
+Mock & Replay Harness prioritizes backward compatibility across major releases. Existing v1.x and v2.x REST fixture files (`schemaVersion: 1`) and public APIs continue to work seamlessly in **v3.0.0** and **v4.x** (`4.0.1`).
+
+---
+
+## Upgrading from v4.0.0 → v4.0.1
+
+No breaking changes — drop-in patch upgrade improving Node.js 18/20 and Vite 4/5/6 test and CI compatibility.
 
 ---
 

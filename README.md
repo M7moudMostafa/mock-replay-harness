@@ -5,7 +5,7 @@
 
 A developer-focused, zero-dependency **Mock & Replay Harness** that records, mocks, and deterministically replays **REST (Fetch & XHR)**, **JSON-RPC 2.0**, **GraphQL**, **WebSockets**, and **Server-Sent Events (SSE)** — so frontend developers can build and test without depending on a live backend.
 
-## Highlights in v3.0.0 & v4.0.0
+## Highlights in v4.0.1 (v3.x & v4.x)
 
 - **Effortless Developer Experience** — Drop `mockReplay({ mode: 'auto', fixturesDir: './fixtures' })` into `vite.config.js` or run `npx mock-replay-harness init`. All supported protocols initialize automatically with sensible defaults, clear validation errors, and readable terminal logs.
 - **JSON-RPC 2.0 Support (v3.0.0)** — Detects single calls, notifications, errors, and batch requests; matches by `method` + normalized `params` on shared endpoints; ignores dynamic request `id`s during matching and automatically synchronizes response `id`s on replay.
@@ -14,6 +14,7 @@ A developer-focused, zero-dependency **Mock & Replay Harness** that records, moc
 - **WebSocket Recording & Replay (v4.0.0)** — Intercepts `WebSocket` connections, captures full lifecycles (`open`, outgoing `send`, incoming `message`, `error`, `close`) with text and binary (`ArrayBuffer` / `Blob`) payloads, preserves message order, and replays completely offline.
 - **Server-Sent Events (SSE) Recording & Replay (v4.0.0)** — Intercepts `EventSource`, records unnamed and custom named events (`addEventListener`), preserves `lastEventId`, data, ordering, errors, and reconnection sequences, and supports long-running streams with leak-free cancellation.
 - **Time-Aware Replay Engine (v4.0.0)** — Replays recorded real-time events in `realtime` (1×), `accelerated` (`speed: 5`), or `instant` (0ms deterministic) mode, with `pause()`, `resume()`, `step()`, `advanceBy(ms)`, `maxDelayMs`, and `syncOutgoing` support.
+- **Cross-Version Stability (v4.0.1)** — Verified CI compatibility across Node.js 18/20/22/24 and Vite 4/5/6, with clean keep-alive teardown and Node 18/20 WebSocket integration coverage.
 - **Production-Ready Foundation (v1.x–v2.x Preserved)** — Full backward compatibility with existing REST/Fetch/XHR fixtures and configs, stateful isolated sessions, request sequencing & polling, named scenarios, contract-first seeding / OpenAPI import, Next.js App Router SSR harness, automatic secret sanitization, atomic fixture persistence, and **zero runtime dependencies**.
 
 ---
@@ -46,7 +47,7 @@ A developer-focused, zero-dependency **Mock & Replay Harness** that records, moc
 npm install -D mock-replay-harness
 ```
 
-Requires **Node.js >= 18.0.0**. Vite (`>= 4.0.0`) is an optional peer dependency required only when using the Vite plugin. Zero runtime dependencies.
+Requires **Node.js >= 18.0.0** (CI-verified on Node.js 18, 20, 22, and 24). Vite (`>= 4.0.0`, CI-verified on Vite 4, 5, and 6) is an optional peer dependency required only when using the Vite plugin. Zero runtime dependencies.
 
 ---
 
