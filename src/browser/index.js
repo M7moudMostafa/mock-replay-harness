@@ -1,9 +1,12 @@
 import { MockReplayEngine } from "../core/engine.js";
 import { installFetchHarness } from "./fetch.js";
+import { installSSEHarness } from "./sse.js";
+import { installWebSocketHarness } from "./websocket.js";
 import { installXHRHarness } from "./xhr.js";
 
 /**
- * Installs Mock & Replay Harness interceptors for both Fetch and XMLHttpRequest.
+ * Installs Mock & Replay Harness interceptors for Fetch, XMLHttpRequest,
+ * WebSocket, and EventSource (SSE).
  */
 export function installHarness(options = {}) {
   const engine =
@@ -12,6 +15,10 @@ export function installHarness(options = {}) {
 
   const shouldInstallFetch = options.interceptFetch ?? true;
   const shouldInstallXHR = options.interceptXHR ?? true;
+  const shouldInstallWebSocket =
+    options.interceptWebSocket ?? engine.realtimeConfig.websocket.enabled;
+  const shouldInstallSSE =
+    options.interceptSSE ?? engine.realtimeConfig.sse.enabled;
 
   const target = typeof window !== "undefined" ? window : globalThis;
 
@@ -23,6 +30,14 @@ export function installHarness(options = {}) {
     cleanups.push(installXHRHarness(engine));
   }
 
+  if (shouldInstallWebSocket && typeof target.WebSocket === "function") {
+    cleanups.push(installWebSocketHarness(engine));
+  }
+
+  if (shouldInstallSSE && typeof target.EventSource === "function") {
+    cleanups.push(installSSEHarness(engine));
+  }
+
   let uninstalled = false;
 
   return {
@@ -30,6 +45,7 @@ export function installHarness(options = {}) {
     uninstall() {
       if (uninstalled) return;
       uninstalled = true;
+      engine.stopAllRealtime();
       for (const fn of cleanups) {
         fn();
       }
@@ -56,15 +72,32 @@ export function installHarness(options = {}) {
     resetSequence: (signature, sessionId) => engine.resetSequence(signature, sessionId),
     resetAllSessions: () => engine.resetAllSessions(),
     deleteSession: (sessionId) => engine.deleteSession(sessionId),
-    getSessionHistory: (sessionId) => engine.getSessionHistory(sessionId)
+    getSessionHistory: (sessionId) => engine.getSessionHistory(sessionId),
+    // v3 multi-protocol & diagnostics controls
+    registerProtocol: (matcher) => engine.registerProtocol(matcher),
+    listProtocols: () => engine.listProtocols(),
+    detectProtocol: (input) => engine.detectProtocol(input),
+    explainMiss: (input, opts) => engine.explainMiss(input, opts),
+    // v4 real-time (WebSocket & SSE) controls
+    loadRealtimeSessions: (sessions) => engine.loadRealtimeSessions(sessions),
+    getRealtimeSessions: (opts) => engine.getRealtimeSessions(opts),
+    clearRealtimeSessions: () => engine.clearRealtimeSessions(),
+    getActiveConnections: () => engine.getActiveConnections(),
+    stopAllRealtime: () => engine.stopAllRealtime(),
+    resetRealtime: () => engine.resetRealtime(),
+    setReplaySpeed: (speed) => engine.setReplaySpeed(speed),
+    getRealtimeStats: () => engine.getRealtimeStats()
   };
 }
 
 export { installFetchHarness } from "./fetch.js";
+export { installSSEHarness } from "./sse.js";
+export { installWebSocketHarness } from "./websocket.js";
 export { installXHRHarness } from "./xhr.js";
 
 // Re-export browser-safe core utilities
 export { MockReplayEngine } from "../core/engine.js";
+export { createLogger, formatRequestLabel, formatStartupBanner } from "../core/logger.js";
 export {
   buildRequestSignature,
   createRequestMatcher,
@@ -72,6 +105,30 @@ export {
   normalizeUrl,
   shouldInterceptUrl
 } from "../core/matcher.js";
+export {
+  adaptJsonRpcResponse,
+  canonicalizeGraphQLQuery,
+  createGraphQLProtocolMatcher,
+  createJsonRpcProtocolMatcher,
+  createProtocolRegistry,
+  createRestProtocolMatcher,
+  detectGraphQLRequest,
+  detectJsonRpcRequest,
+  isJsonRpcRequestObject,
+  parseGraphQLDocument
+} from "../core/protocols/index.js";
+export {
+  RealtimeScheduler,
+  RealtimeSessionManager,
+  buildRealtimeSignature,
+  createSSEParser,
+  decodeBase64ToBytes,
+  deserializeWebSocketPayload,
+  encodeBytesToBase64,
+  formatSSEEvent,
+  isBinaryPayload,
+  serializeWebSocketPayload
+} from "../core/realtime/index.js";
 export {
   DEFAULT_REDACT_KEYS,
   DEFAULT_SENSITIVE_FIELDS,
@@ -84,7 +141,8 @@ export {
 export { scrubObject } from "../core/scrubber.js";
 export {
   MockReplayConfigError,
+  MockReplayFixtureError,
   MockReplayMissError,
   MockReplaySequenceExhaustedError
 } from "../core/types.js";
-export { normalizeConfig } from "../core/config.js";
+export { normalizeConfig, resolveMode } from "../core/config.js";

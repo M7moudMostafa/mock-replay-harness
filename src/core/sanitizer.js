@@ -429,7 +429,7 @@ export function createSanitizer(options = {}) {
       return url;
     }
 
-    const isAbsolute = /^https?:\/\//i.test(url);
+    const isAbsolute = /^(https?|wss?):\/\//i.test(url);
     let parsed;
     try {
       parsed = new URL(url, "http://localhost");
@@ -499,6 +499,35 @@ export function createSanitizer(options = {}) {
     };
   }
 
+  function sanitizeRealtimeSession(session) {
+    if (!session || typeof session !== "object") {
+      return session;
+    }
+
+    const sanitizedEvents = Array.isArray(session.events)
+      ? session.events.map((ev) => {
+          if (!ev || typeof ev !== "object") return ev;
+          const copy = { ...ev };
+          if (copy.dataType !== "binary" && typeof copy.data === "string") {
+            copy.data = sanitizeBody(copy.data);
+          }
+          if (typeof copy.reason === "string") {
+            copy.reason = sanitizeString(copy.reason);
+          }
+          return copy;
+        })
+      : [];
+
+    return {
+      ...session,
+      ...(typeof session.url === "string" ? { url: sanitizeUrl(session.url) } : {}),
+      ...(typeof session.signature === "string"
+        ? { signature: sanitizeString(session.signature) }
+        : {}),
+      events: sanitizedEvents
+    };
+  }
+
   return {
     config: {
       ...cfg,
@@ -511,7 +540,8 @@ export function createSanitizer(options = {}) {
     sanitizeHeaders,
     sanitizeBody,
     sanitizeUrl,
-    sanitizeFixture
+    sanitizeFixture,
+    sanitizeRealtimeSession
   };
 }
 

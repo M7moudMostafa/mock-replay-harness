@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { createServer } from "vite";
 import { installFetchHarness } from "../src/browser/index.js";
 import { FixtureStore } from "../src/core/store.js";
-import { mockReplayVitePlugin } from "../src/vite/index.js";
+import { mockReplay, mockReplayVitePlugin } from "../src/vite/index.js";
 
 const cleanupTasks = [];
 
@@ -276,5 +276,81 @@ describe("Vite Plugin Integration (Record -> Persist -> Stop Backend -> Replay)"
       "processing",
       "completed"
     ]);
+  });
+
+  it("supports minimal mockReplay({ mode: 'auto', fixturesDir }) with multi-protocol & real-time endpoints (v3/v4)", async () => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "mrh-vite-v4-"));
+    cleanupTasks.push(() => fs.rmSync(tmpRoot, { recursive: true, force: true }));
+
+    fs.writeFileSync(
+      path.join(tmpRoot, "index.html"),
+      `<!doctype html><html><head><title>v4 Test</title></head><body></body></html>`,
+      "utf-8"
+    );
+
+    const server = await createServer({
+      root: tmpRoot,
+      logLevel: "silent",
+      server: { port: 0, host: "127.0.0.1" },
+      plugins: [
+        mockReplay({
+          mode: "auto",
+          fixturesDir: "./fixtures"
+        })
+      ]
+    });
+    await server.listen();
+    const addr = server.httpServer?.address();
+    const port = typeof addr === "object" && addr ? addr.port : 0;
+    const viteUrl = `http://127.0.0.1:${port}`;
+    cleanupTasks.push(() => server.close());
+
+    const statusRes = await fetch(`${viteUrl}/__mock_replay/status`);
+    const statusJson = await statusRes.json();
+    expect(statusJson.mode).toBe("auto");
+    expect(statusJson.protocols).toEqual({ rest: true, jsonRpc: true, graphql: true });
+    expect(statusJson.realtime.enabled).toBe(true);
+    expect(statusJson.realtime.websocket).toBe(true);
+    expect(statusJson.realtime.sse).toBe(true);
+
+    // Record a real-time WebSocket session with a secret in URL/payload to verify server-side sanitization
+    const rtSaveRes = await fetch(`${viteUrl}/__mock_replay/realtime/record`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        id: "ws-vite-1",
+        kind: "websocket",
+        signature: "WS::ws://localhost:8080/chat",
+        url: "ws://localhost:8080/chat?token=vite-ws-secret",
+        durationMs: 100,
+        events: [
+          { seq: 0, type: "open", offsetMs: 0 },
+          {
+            seq: 1,
+            type: "message",
+            direction: "incoming",
+            offsetMs: 25,
+            dataType: "text",
+            data: JSON.stringify({ msg: "hi", accessToken: "vite-msg-secret" })
+          }
+        ]
+      })
+    });
+    expect(rtSaveRes.status).toBe(200);
+    const rtSaveJson = await rtSaveRes.json();
+    expect(rtSaveJson.ok).toBe(true);
+    expect(rtSaveJson.totalRealtime).toBe(1);
+
+    const diskPath = path.join(tmpRoot, "fixtures", "mock-replay-session.json");
+    expect(fs.existsSync(diskPath)).toBe(true);
+    const rawDisk = fs.readFileSync(diskPath, "utf-8");
+    expect(rawDisk).not.toContain("vite-ws-secret");
+    expect(rawDisk).not.toContain("vite-msg-secret");
+
+    // HTML injection includes real-time sessions and virtual client loads cleanly
+    const htmlRes = await fetch(`${viteUrl}/`);
+    const html = await htmlRes.text();
+    expect(html).toContain("window.__MOCK_REPLAY_REALTIME_SESSIONS__");
+    expect(html).toContain("ws-vite-1");
   });
 });

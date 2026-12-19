@@ -1,5 +1,7 @@
 import { VALID_MODES, normalizeConfig } from "./config.js";
+import { createLogger } from "./logger.js";
 import { createRequestMatcher, shouldInterceptUrl } from "./matcher.js";
+import { RealtimeSessionManager } from "./realtime/manager.js";
 import { createSanitizer, normalizeHeaders } from "./sanitizer.js";
 import { SessionManager } from "./session.js";
 import { MockReplayConfigError } from "./types.js";
@@ -43,14 +45,20 @@ export class MockReplayEngine {
     this.matchHeaders = config.matching.matchHeaders;
     this.redactKeys = config.sanitization.fields;
 
-    // v2 subsystems
+    // v2/v3/v4 subsystems
     this.matchingConfig = config.matching;
+    this.protocolsConfig = config.protocols;
+    this.realtimeConfig = config.realtime;
+    this.loggingConfig = config.logging;
     this.sequencingConfig = config.sequencing;
     this.statefulConfig = config.stateful;
     this.sanitizationConfig = config.sanitization;
 
+    this.logger = createLogger(config.logging);
+
     this.matcher = createRequestMatcher({
       matching: config.matching,
+      protocols: config.protocols,
       baseUrl: config.baseUrl
     });
 
@@ -74,6 +82,27 @@ export class MockReplayEngine {
     // Map<signature, FixtureEntry[]>
     this.fixtureBuckets = new Map();
     this._sessionHandles = new Map();
+
+    // v4 Real-time (WebSocket & SSE) session manager
+    this.realtime = new RealtimeSessionManager({
+      realtimeConfig: config.realtime,
+      matchingConfig: config.matching,
+      sequencingConfig: config.sequencing,
+      statefulConfig: config.stateful,
+      sanitizer: this.sanitizer,
+      logger: this.logger,
+      baseUrl: config.baseUrl,
+      include: config.include,
+      exclude: config.exclude,
+      getMode: () => this.mode,
+      getActiveSessionId: () => this.sessions.getActiveSessionId(),
+      getActiveScenario: () => this.activeScenario,
+      initialSessions:
+        config.realtimeSessions ??
+        (config.fixtures && !Array.isArray(config.fixtures)
+          ? config.fixtures.realtimeSessions
+          : undefined)
+    });
 
     this.loadFixtures(config.fixtures);
   }
@@ -105,6 +134,18 @@ export class MockReplayEngine {
     return handle;
   }
 
+  _sanitizeInputForMatching(input) {
+    if (!this.sanitizationConfig.enabled) {
+      return input;
+    }
+    return {
+      ...input,
+      url: this.sanitizer.sanitizeUrl(input.url),
+      headers: this.sanitizer.sanitizeHeaders(input.headers),
+      body: this.sanitizer.sanitizeBody(input.body ?? null)
+    };
+  }
+
   getMode() {
     return this.mode;
   }
@@ -134,15 +175,21 @@ export class MockReplayEngine {
     return shouldInterceptUrl(url, this.include, this.exclude, this.baseUrl);
   }
 
+  registerProtocol(matcher) {
+    return this.matcher.registerProtocol(matcher);
+  }
+
+  listProtocols() {
+    return this.matcher.listProtocols();
+  }
+
+  detectProtocol(input) {
+    const safeInput = this._sanitizeInputForMatching(input);
+    return this.matcher.detectProtocol(safeInput);
+  }
+
   computeSignature(input) {
-    const safeInput = this.sanitizationConfig.enabled
-      ? {
-          ...input,
-          url: this.sanitizer.sanitizeUrl(input.url),
-          headers: this.sanitizer.sanitizeHeaders(input.headers),
-          body: this.sanitizer.sanitizeBody(input.body ?? null)
-        }
-      : input;
+    const safeInput = this._sanitizeInputForMatching(input);
 
     if (this.matchFn) {
       return this.matchFn(safeInput);
@@ -152,6 +199,14 @@ export class MockReplayEngine {
 
   normalizeRequest(input) {
     return this.matcher.normalizeRequest(input);
+  }
+
+  explainMiss(input, options = {}) {
+    const safeInput = this._sanitizeInputForMatching(input);
+    const sessionId = this.resolveSessionId(input, options.sessionId);
+    const scenario = this.resolveScenario(input, options.scenario);
+    const allEntries = this.getFixtures();
+    return this.matcher.explainMiss(safeInput, allEntries, { sessionId, scenario });
   }
 
   resolveSessionId(input, explicitSessionId) {
@@ -244,8 +299,23 @@ export class MockReplayEngine {
     return this._filterByScenario(shared, scenario);
   }
 
+  _hasCandidate(input, sessionId, scenario) {
+    const sig = this.computeSignature(input);
+    const candidates = this._getCandidates(sig, sessionId, scenario);
+    return candidates.length > 0;
+  }
+
   findMatch(input, options = {}) {
-    const signature = this.computeSignature(input);
+    const safeInput = this._sanitizeInputForMatching(input);
+    const detected = this.matchFn ? null : this.matcher.detectProtocol(safeInput);
+    const protocol = detected ? detected.protocol : "custom";
+    const label = detected
+      ? this.matcher.formatLabel(safeInput)
+      : `${(input.method || "GET").toUpperCase()} ${input.url || "/"}`;
+
+    const signature = this.matchFn
+      ? this.matchFn(safeInput)
+      : this.matcher.computeSignature(safeInput);
     const sessionId = this.resolveSessionId(input, options.sessionId);
     const scenario = this.resolveScenario(input, options.scenario);
     const session = this.sessions.getOrCreateSession(sessionId);
@@ -254,16 +324,104 @@ export class MockReplayEngine {
 
     const resolution = session.resolveMatch(cursorKey, candidates, input, this.sequencingConfig);
 
+    if (resolution.entry) {
+      const adaptedEntry =
+        detected && typeof detected.matcher.adaptResponse === "function"
+          ? detected.matcher.adaptResponse(resolution.entry, input, {
+              sessionId,
+              scenario,
+              sequenceIndex: resolution.sequenceIndex
+            })
+          : resolution.entry;
+
+      return {
+        signature,
+        protocol,
+        label,
+        entry: adaptedEntry,
+        sessionId,
+        scenario,
+        sequenceIndex: resolution.sequenceIndex,
+        occurrence: resolution.occurrence,
+        exhausted: resolution.exhausted,
+        fallback: resolution.fallback,
+        total: resolution.total,
+        diagnostics: null
+      };
+    }
+
+    // Attempt protocol-level batch fallback (e.g., JSON-RPC / GraphQL batch resolved from individual fixtures)
+    if (
+      !resolution.exhausted &&
+      detected &&
+      typeof detected.matcher.resolveBatchFallback === "function"
+    ) {
+      // Two-phase check: first peek without advancing cursors, then resolve if full batch matches
+      const canResolveAll = detected.matcher.resolveBatchFallback(input, (subInput) => {
+        return this._hasCandidate(subInput, sessionId, scenario)
+          ? { entry: { response: { body: null } } }
+          : null;
+      });
+
+      if (canResolveAll) {
+        const composedResponse = detected.matcher.resolveBatchFallback(input, (subInput) =>
+          this.findMatch(subInput, options)
+        );
+        if (composedResponse) {
+          const syntheticEntry = {
+            signature,
+            protocol,
+            recordedAt: new Date().toISOString(),
+            synthesizedBatch: true,
+            request: {
+              method: (input.method || "POST").toUpperCase(),
+              url: input.url,
+              headers: input.headers || {},
+              body: input.body ?? null
+            },
+            response: composedResponse
+          };
+          return {
+            signature,
+            protocol,
+            label,
+            entry: syntheticEntry,
+            sessionId,
+            scenario,
+            sequenceIndex: 0,
+            occurrence: resolution.occurrence,
+            exhausted: false,
+            fallback: false,
+            total: 1,
+            diagnostics: null
+          };
+        }
+      }
+    }
+
+    const diagnostics = resolution.exhausted
+      ? {
+          protocol,
+          label,
+          signature,
+          closestMatches: [],
+          hint: `Recorded sequence for ${label} exhausted after ${resolution.total} response(s).`
+        }
+      : this.matcher.explainMiss(safeInput, this.getFixtures(), { sessionId, scenario });
+
     return {
       signature,
-      entry: resolution.entry,
+      protocol,
+      label,
+      entry: null,
       sessionId,
       scenario,
       sequenceIndex: resolution.sequenceIndex,
       occurrence: resolution.occurrence,
       exhausted: resolution.exhausted,
       fallback: resolution.fallback,
-      total: resolution.total
+      total: resolution.total,
+      diagnostics
     };
   }
 
@@ -271,6 +429,13 @@ export class MockReplayEngine {
     this.stats.hits += 1;
     const session = this.sessions.getOrCreateSession(meta.sessionId);
     session.recordHit(entry, meta);
+    this.logger.replay(
+      meta.label || {
+        protocol: meta.protocol || entry.protocol || "rest",
+        method: meta.method || entry.request?.method,
+        url: meta.url || entry.request?.url
+      }
+    );
     if (this.onReplay) {
       this.onReplay(entry, meta);
     }
@@ -280,6 +445,14 @@ export class MockReplayEngine {
     this.stats.misses += 1;
     const session = this.sessions.getOrCreateSession(meta.sessionId);
     session.recordMiss(signature, request, meta);
+    this.logger.miss(
+      meta.label || {
+        protocol: meta.protocol || "rest",
+        method: request?.method,
+        url: request?.url
+      },
+      meta.diagnostics?.hint
+    );
     if (this.onMiss) {
       this.onMiss(signature, request, meta);
     }
@@ -289,6 +462,9 @@ export class MockReplayEngine {
     this.stats.passthrough += 1;
     const session = this.sessions.getOrCreateSession(options.sessionId);
     session.recordPassthrough();
+    if (options.url || options.label) {
+      this.logger.passthrough(options.label || options);
+    }
   }
 
   _insertEntry(entry) {
@@ -346,6 +522,14 @@ export class MockReplayEngine {
   }
 
   async record(input, response, durationMs, options = {}) {
+    const safeInput = this._sanitizeInputForMatching(input);
+    const detected = this.matchFn ? null : this.matcher.detectProtocol(safeInput);
+    const protocol = detected ? detected.protocol : "custom";
+    const label = detected
+      ? this.matcher.formatLabel(safeInput)
+      : `${(input.method || "GET").toUpperCase()} ${input.url || "/"}`;
+    const protocolMeta = detected ? this.matcher.getMetadata(safeInput) : undefined;
+
     const signature = this.computeSignature(input);
     const method = (input.method || "GET").toUpperCase();
     const sessionId = this.resolveSessionId(input, options.sessionId);
@@ -359,10 +543,12 @@ export class MockReplayEngine {
 
     const isNonDefaultSession = sessionId !== this.statefulConfig.defaultSessionId;
     const isNonDefaultScenario = scenario !== "default";
+    const isNonRestProtocol = protocol && protocol !== "rest";
 
     const rawEntry = {
       signature,
       recordedAt: new Date().toISOString(),
+      ...(isNonRestProtocol ? { protocol, protocolMeta } : {}),
       ...(typeof durationMs === "number" ? { durationMs } : {}),
       ...(this.sequencingConfig.enabled ? { sequenceIndex, order } : {}),
       ...(isNonDefaultSession ? { sessionId } : {}),
@@ -388,6 +574,7 @@ export class MockReplayEngine {
     this._insertEntry(entry);
     this.stats.recorded += 1;
     session.recordCapture(entry);
+    this.logger.record(label);
 
     if (this.onRecord) {
       await this.onRecord(entry);
@@ -403,6 +590,9 @@ export class MockReplayEngine {
         this._insertEntry(entry);
       }
     }
+    if (fixtures && !Array.isArray(fixtures) && Array.isArray(fixtures.realtimeSessions)) {
+      this.realtime.loadSessions(fixtures.realtimeSessions);
+    }
   }
 
   getFixtures(options = {}) {
@@ -410,6 +600,9 @@ export class MockReplayEngine {
     for (const bucket of this.fixtureBuckets.values()) {
       for (const entry of bucket) {
         if (options.sessionId !== undefined && (entry.sessionId ?? null) !== options.sessionId) {
+          continue;
+        }
+        if (options.protocol !== undefined && (entry.protocol || "rest") !== options.protocol) {
           continue;
         }
         all.push(entry);
@@ -476,11 +669,45 @@ export class MockReplayEngine {
     return session ? session.getHistory() : [];
   }
 
+  // Real-time (WebSocket & SSE) management API
+  loadRealtimeSessions(sessions) {
+    this.realtime.loadSessions(sessions);
+  }
+
+  getRealtimeSessions(options = {}) {
+    return this.realtime.getSessions(options);
+  }
+
+  clearRealtimeSessions() {
+    this.realtime.clearSessions();
+  }
+
+  getActiveConnections() {
+    return this.realtime.getActiveConnections();
+  }
+
+  stopAllRealtime() {
+    this.realtime.stopAll();
+  }
+
+  resetRealtime() {
+    this.realtime.reset();
+  }
+
+  setReplaySpeed(speed) {
+    this.realtime.setReplaySpeed(speed);
+  }
+
+  getRealtimeStats() {
+    return this.realtime.getStats();
+  }
+
   getStats() {
     return { ...this.stats };
   }
 
   resetStats() {
     this.stats = { hits: 0, misses: 0, recorded: 0, passthrough: 0 };
+    this.realtime.resetStats();
   }
 }

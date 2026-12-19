@@ -1,4 +1,4 @@
-import { buildRequestSignature } from "./matcher.js";
+import { buildRequestSignature, createRequestMatcher } from "./matcher.js";
 import { createSanitizer } from "./sanitizer.js";
 
 const HTTP_METHODS = new Set([
@@ -290,11 +290,20 @@ export function createSeedFixture(input, options = {}) {
     body: sanitizer.sanitizeBody(requestBody)
   };
 
-  const signature = buildRequestSignature(safeReq, options.matching ? { matching: options.matching } : {});
+  const matcherOpts = {
+    ...(options.matching ? { matching: options.matching } : {}),
+    ...(options.protocols ? { protocols: options.protocols } : {})
+  };
+  const matcher = createRequestMatcher(matcherOpts);
+  const detected = matcher.detectProtocol(safeReq);
+  const protocol = detected?.protocol && detected.protocol !== "rest" ? detected.protocol : undefined;
+  const protocolMeta = protocol ? matcher.getMetadata(safeReq) : undefined;
+  const signature = buildRequestSignature(safeReq, matcherOpts);
 
   return sanitizer.sanitizeFixture({
     signature,
     recordedAt: new Date().toISOString(),
+    ...(protocol ? { protocol, protocolMeta } : {}),
     seeded: true,
     sequenceIndex: options.sequenceIndex ?? 0,
     ...(scenario ? { scenario } : {}),

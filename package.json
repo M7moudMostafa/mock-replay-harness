@@ -1,7 +1,7 @@
 {
   "name": "mock-replay-harness",
-  "version": "2.1.0",
-  "description": "Mock & Replay Harness — deterministic, stateful, and security-conscious HTTP/REST recording and replay engine for offline frontend development and testing.",
+  "version": "4.0.0",
+  "description": "Mock & Replay Harness — deterministic, multi-protocol (REST, JSON-RPC 2.0, GraphQL) and real-time (WebSocket, SSE) recording and replay engine for offline frontend development and testing.",
   "type": "module",
   "main": "./src/index.js",
   "bin": {
@@ -43,6 +43,14 @@
     "replay",
     "http",
     "rest",
+    "json-rpc",
+    "jsonrpc",
+    "graphql",
+    "websocket",
+    "sse",
+    "server-sent-events",
+    "eventsource",
+    "realtime",
     "fetch",
     "xhr",
     "xmlhttprequest",
@@ -69,8 +77,14 @@
   "scripts": {
     "test": "vitest run",
     "test:watch": "vitest",
-    "prepublishOnly": "npm test",
-    "pack:check": "npm pack --dry-run"
+    "test:unit": "vitest run --exclude tests/vite-integration.test.js --exclude tests/realtime-integration.test.js --exclude tests/e2e-multi-protocol.test.js",
+    "test:integration": "vitest run tests/vite-integration.test.js tests/realtime-integration.test.js tests/e2e-multi-protocol.test.js",
+    "lint": "node scripts/lint.mjs",
+    "format:check": "node scripts/lint.mjs --format-only",
+    "build:check": "node scripts/verify-package.mjs",
+    "pack:check": "npm pack --dry-run",
+    "verify": "npm run lint && npm run format:check && npm run build:check && npm test",
+    "prepublishOnly": "npm run verify"
   },
   "devDependencies": {
     "happy-dom": "^16.7.3",
