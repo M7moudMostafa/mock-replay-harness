@@ -16,6 +16,7 @@ export {
   sanitizeValue
 } from "./sanitizer.js";
 export { scrubObject } from "./scrubber.js";
+export { createSeedFixture, generateFixturesFromOpenApi } from "./seeder.js";
 export { FixtureStore } from "./store.js";
 export {
   MockReplayConfigError,

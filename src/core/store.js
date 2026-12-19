@@ -12,7 +12,13 @@ function matchesEntryIdentity(existing, incoming) {
     return false;
   }
 
-  // v1 compatibility: entries without sequenceIndex upsert by signature (+ sessionId)
+  const existingScenario = existing.scenario ?? null;
+  const incomingScenario = incoming.scenario ?? null;
+  if (existingScenario !== incomingScenario) {
+    return false;
+  }
+
+  // v1 compatibility: entries without sequenceIndex upsert by signature (+ sessionId + scenario)
   if (typeof incoming.sequenceIndex !== "number") {
     return typeof existing.sequenceIndex !== "number";
   }
@@ -64,8 +70,11 @@ export class FixtureStore {
   findAll(signature, options = {}) {
     const matches = this._entries.filter((item) => {
       if (item.signature !== signature) return false;
-      if (options.sessionId !== undefined) {
-        return (item.sessionId ?? null) === options.sessionId;
+      if (options.sessionId !== undefined && (item.sessionId ?? null) !== options.sessionId) {
+        return false;
+      }
+      if (options.scenario !== undefined && (item.scenario ?? null) !== options.scenario) {
+        return false;
       }
       return true;
     });
@@ -87,7 +96,8 @@ export class FixtureStore {
   save(entry, options = {}) {
     if (options.append) {
       const existingMatches = this.findAll(entry.signature, {
-        sessionId: entry.sessionId ?? null
+        sessionId: entry.sessionId ?? null,
+        scenario: entry.scenario ?? null
       });
       const nextIndex =
         typeof entry.sequenceIndex === "number" ? entry.sequenceIndex : existingMatches.length;
@@ -95,6 +105,24 @@ export class FixtureStore {
       this._entries.push(entryToSave);
       this.persist();
       return;
+    }
+
+    // If recording a real response over a previously seeded fixture for the same identity,
+    // replace the seeded fixture cleanly when sequenceIndex matches (or is 0).
+    if (!entry.seeded) {
+      const seededIdx = this._entries.findIndex(
+        (item) =>
+          item.seeded === true &&
+          item.signature === entry.signature &&
+          (item.sessionId ?? null) === (entry.sessionId ?? null) &&
+          (item.scenario ?? null) === (entry.scenario ?? null) &&
+          (item.sequenceIndex ?? 0) === (entry.sequenceIndex ?? 0)
+      );
+      if (seededIdx >= 0) {
+        this._entries[seededIdx] = entry;
+        this.persist();
+        return;
+      }
     }
 
     const existingIndex = this._entries.findIndex((item) => matchesEntryIdentity(item, entry));
