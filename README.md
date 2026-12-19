@@ -5,7 +5,7 @@
 
 A developer-focused, zero-dependency **Mock & Replay Harness** that records, mocks, and deterministically replays **REST (Fetch & XHR)**, **JSON-RPC 2.0**, **GraphQL**, **WebSockets**, and **Server-Sent Events (SSE)** — so frontend developers can build and test without depending on a live backend.
 
-## Highlights in v4.0.1 (v3.x & v4.x)
+## Highlights in v4.0.2 (v3.x & v4.x)
 
 - **Effortless Developer Experience** — Drop `mockReplay({ mode: 'auto', fixturesDir: './fixtures' })` into `vite.config.js` or run `npx mock-replay-harness init`. All supported protocols initialize automatically with sensible defaults, clear validation errors, and readable terminal logs.
 - **JSON-RPC 2.0 Support (v3.0.0)** — Detects single calls, notifications, errors, and batch requests; matches by `method` + normalized `params` on shared endpoints; ignores dynamic request `id`s during matching and automatically synchronizes response `id`s on replay.

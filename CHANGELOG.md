@@ -4,6 +4,16 @@ All notable changes to **Mock & Replay Harness** will be documented in this file
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [4.0.2] - 2026-12-19
+
+### Added
+- **GitHub Packages Publishing Workflow (`.github/workflows/publish-github-package.yml`)**:
+  - Added automated GitHub Actions workflow triggered on published GitHub Releases and manual `workflow_dispatch` to verify (`npm run verify`) and publish `@m7moudmostafa/mock-replay-harness` to GitHub Packages.
+
+### Changed
+- **CI Workflow & Package Metadata (`.github/workflows/ci.yml`, `package.json`)**:
+  - Added explicit `permissions: contents: read` to the CI workflow, streamlined the Vite compatibility job setup, and normalized `repository.url` in `package.json`.
+
 ## [4.0.1] - 2026-12-19
 
 ### Fixed
