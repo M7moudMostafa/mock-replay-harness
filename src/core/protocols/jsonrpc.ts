@@ -225,17 +225,13 @@ export function adaptJsonRpcResponse(
   const incomingNonNotifications = incomingCalls.filter((c) => !isNotification(c));
   let positionalCursor = 0;
 
-  const adaptedItems = responseBody.map((resItem) => {
+  const adaptedItems = (responseBody as unknown[]).map((resItem) => {
     const clonedItem = cloneDeep(resItem);
     if (!isPlainObject(clonedItem) || clonedItem.jsonrpc !== "2.0") {
       return clonedItem;
     }
 
-    if (
-      recordedIdToIndex.size > 0 &&
-      "id" in clonedItem &&
-      recordedIdToIndex.has(clonedItem.id)
-    ) {
+    if (recordedIdToIndex.size > 0 && "id" in clonedItem && recordedIdToIndex.has(clonedItem.id)) {
       const idx = recordedIdToIndex.get(clonedItem.id)!;
       const matchingIncoming = incomingCalls[idx];
       if (!isNotification(matchingIncoming)) {
@@ -343,7 +339,9 @@ export function createJsonRpcProtocolMatcher(
      */
     resolveBatchFallback(
       rawInput: RequestInput,
-      resolveSingle: (subInput: RequestInput) => { entry: { response: RecordedResponse } | null } | null
+      resolveSingle: (
+        subInput: RequestInput
+      ) => { entry: { response: RecordedResponse } | null } | null
     ): RecordedResponse | null {
       if (!cfg.resolveBatchFromIndividual) return null;
       const detection = detectJsonRpcRequest(rawInput, cfg);

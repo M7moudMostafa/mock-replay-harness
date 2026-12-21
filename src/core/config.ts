@@ -1,12 +1,11 @@
 import { VALID_LOG_LEVELS } from "./logger.js";
-import { isPlainObject } from "./shared.js";
+import { formatUnknownValue, isPlainObject } from "./shared.js";
 import {
   MockReplayConfigError,
   type CustomProtocolMatcher,
   type ExhaustionStrategy,
   type GraphQLQueryMatchMode,
   type LogLevel,
-  type MatchingPattern,
   type MatchingRule,
   type MockReplayEngineOptions,
   type MockReplayMode,
@@ -19,7 +18,6 @@ import {
   type NormalizedSequencingConfig,
   type NormalizedStatefulConfig,
   type RealtimeTimingMode,
-  type SanitizationPattern,
   type UrlPattern
 } from "./types.js";
 
@@ -153,12 +151,15 @@ function assertRegexRuleArray(
   }
 }
 
-function assertCustomMatchers(value: unknown, field: string): asserts value is CustomProtocolMatcher[] {
+function assertCustomMatchers(
+  value: unknown,
+  field: string
+): asserts value is CustomProtocolMatcher[] {
   if (!Array.isArray(value)) {
     throw new MockReplayConfigError(`"${field}" must be an array.`, field);
   }
   for (let i = 0; i < value.length; i++) {
-    const matcher = value[i];
+    const matcher: unknown = value[i];
     if (typeof matcher === "function") {
       continue;
     }
@@ -169,10 +170,7 @@ function assertCustomMatchers(value: unknown, field: string): asserts value is C
       );
     }
     if (typeof matcher.name !== "string" || matcher.name.trim() === "") {
-      throw new MockReplayConfigError(
-        `"${field}[${i}].name" must be a non-empty string.`,
-        field
-      );
+      throw new MockReplayConfigError(`"${field}[${i}].name" must be a non-empty string.`, field);
     }
     if (typeof matcher.detect !== "function" && typeof matcher.test !== "function") {
       throw new MockReplayConfigError(
@@ -198,13 +196,10 @@ function assertMatchingRules(value: unknown, field: string): asserts value is Ma
     throw new MockReplayConfigError(`"${field}" must be an array.`, field);
   }
   for (let i = 0; i < value.length; i++) {
-    const rule = value[i];
+    const rule: unknown = value[i];
     if (typeof rule === "function") continue;
     if (!isPlainObject(rule)) {
-      throw new MockReplayConfigError(
-        `"${field}[${i}]" must be a function or rule object.`,
-        field
-      );
+      throw new MockReplayConfigError(`"${field}[${i}]" must be a function or rule object.`, field);
     }
     if (rule.match !== undefined && typeof rule.match !== "function") {
       throw new MockReplayConfigError(`"${field}[${i}].match" must be a function.`, field);
@@ -234,11 +229,7 @@ export function resolveMode(
   env?: Record<string, string | undefined>
 ): MockReplayMode {
   const sourceEnv: Record<string, string | undefined> =
-    env !== undefined
-      ? env
-      : typeof process !== "undefined" && process.env
-        ? process.env
-        : {};
+    env !== undefined ? env : typeof process !== "undefined" && process.env ? process.env : {};
 
   if (explicitMode !== undefined && explicitMode !== null && explicitMode !== "") {
     if (typeof explicitMode !== "string" || !VALID_MODES.includes(explicitMode as MockReplayMode)) {
@@ -353,7 +344,7 @@ export function normalizeMatchingConfig(
     ignoreTimestamps,
     ignoreNonces,
     normalizeTrailingSlash,
-    ignorePatterns: [...(ignorePatterns as MatchingPattern[])],
+    ignorePatterns: [...ignorePatterns],
     customMatchers: [...customMatchers],
     rules: [...rules],
     baseUrl: m.baseUrl ?? options.baseUrl
@@ -673,14 +664,12 @@ export function normalizeLoggingConfig(
   }
 
   const raw =
-    typeof options.logging === "boolean"
-      ? { enabled: options.logging }
-      : (options.logging ?? {});
+    typeof options.logging === "boolean" ? { enabled: options.logging } : (options.logging ?? {});
 
   const silent = options.silent ?? false;
   assertBoolean(silent, "silent");
 
-  const enabled = silent ? false : (raw.enabled ?? (options.verbose === true));
+  const enabled = silent ? false : (raw.enabled ?? options.verbose === true);
   assertBoolean(enabled, "logging.enabled");
 
   const level: LogLevel = raw.level ?? (options.verbose === true ? "debug" : "info");
@@ -874,7 +863,7 @@ export function normalizeSanitizationConfig(
     fields: [...fields],
     headers: [...headers],
     paths: [...paths],
-    patterns: [...(patterns as SanitizationPattern[])],
+    patterns: [...patterns],
     detectBuiltInPatterns,
     sanitizeHeaders,
     sanitizeBodies,
@@ -886,17 +875,16 @@ export function normalizeSanitizationConfig(
 /**
  * Normalizes and validates the full engine configuration.
  */
-export function normalizeConfig(
-  options: MockReplayEngineOptions = {}
-): NormalizedEngineConfig {
-  if (!isPlainObject(options as unknown)) {
+export function normalizeConfig(options: MockReplayEngineOptions = {}): NormalizedEngineConfig {
+  const rawOptions: unknown = options;
+  if (!isPlainObject(rawOptions)) {
     throw new MockReplayConfigError("Options must be a plain object.");
   }
 
   const mode = options.mode ?? "replay";
-  if (typeof mode !== "string" || !VALID_MODES.includes(mode as MockReplayMode)) {
+  if (typeof mode !== "string" || !VALID_MODES.includes(mode)) {
     throw new MockReplayConfigError(
-      `"mode" must be one of: ${VALID_MODES.join(", ")}. Received "${mode}".`,
+      `"mode" must be one of: ${VALID_MODES.join(", ")}. Received "${formatUnknownValue(mode)}".`,
       "mode"
     );
   }
@@ -942,7 +930,7 @@ export function normalizeConfig(
   const sanitization = normalizeSanitizationConfig(options);
 
   return {
-    mode: mode as MockReplayMode,
+    mode,
     baseUrl: options.baseUrl,
     fixturesDir: options.fixturesDir,
     fixtureFile: options.fixtureFile,

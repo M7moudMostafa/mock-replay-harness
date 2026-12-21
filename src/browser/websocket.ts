@@ -108,11 +108,9 @@ export function installWebSocketHarness(
 
       if (!engine.realtime.shouldIntercept("websocket", urlStr, protocolList)) {
         engine.notifyPassthrough({ protocol: "websocket", url: urlStr });
-        return (
-          protocols !== undefined
-            ? new OriginalWebSocket(url, protocols)
-            : new OriginalWebSocket(url)
-        ) as unknown as HarnessedWebSocket;
+        return (protocols !== undefined
+          ? new OriginalWebSocket(url, protocols)
+          : new OriginalWebSocket(url)) as unknown as HarnessedWebSocket;
       }
 
       this._url = urlStr;
@@ -380,7 +378,10 @@ export function installWebSocketHarness(
       const sessionId = `ws-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
       const recordBinary = engine.realtimeConfig.websocket.recordBinary;
 
-      const pushEventAsync = (baseEvent: Omit<RealtimeEvent, "seq" | "offsetMs">, rawPayload?: unknown): void => {
+      const pushEventAsync = (
+        baseEvent: Omit<RealtimeEvent, "seq" | "offsetMs">,
+        rawPayload?: unknown
+      ): void => {
         const seq = seqCounter++;
         const offsetMs = Math.max(0, Date.now() - startTime);
 
@@ -490,7 +491,7 @@ export function installWebSocketHarness(
       });
 
       realWs.addEventListener("message", (ev) => {
-        pushEventAsync({ type: "message", direction: "incoming" }, (ev as MessageEvent).data);
+        pushEventAsync({ type: "message", direction: "incoming" }, ev.data);
         this.dispatchEvent(ev);
       });
 
@@ -504,13 +505,12 @@ export function installWebSocketHarness(
       });
 
       realWs.addEventListener("close", (ev) => {
-        const closeEv = ev as CloseEvent;
         this._readyState = HarnessedWebSocket.CLOSED;
         pushEventAsync({
           type: "close",
-          code: closeEv.code ?? 1000,
-          reason: closeEv.reason ?? "",
-          wasClean: Boolean(closeEv.wasClean),
+          code: ev.code ?? 1000,
+          reason: ev.reason ?? "",
+          wasClean: Boolean(ev.wasClean),
           initiator: this._clientInitiatedClose ? "client" : "server"
         });
         void finalize().finally(() => {

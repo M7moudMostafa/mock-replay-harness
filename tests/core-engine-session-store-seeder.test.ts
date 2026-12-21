@@ -79,7 +79,11 @@ describe("ReplaySession & SessionManager (session.ts)", () => {
       "GET::/a::null",
       [sampleEntry],
       { url: "/a" },
-      { enabled: true, onExhausted: "fallback", fallbackResponse: { body: { fb: true }, contentType: "application/json" } }
+      {
+        enabled: true,
+        onExhausted: "fallback",
+        fallbackResponse: { body: { fb: true }, contentType: "application/json" }
+      }
     );
     expect(staticFallbackRes.fallback).toBe(false);
     const exhaustedStatic = sess.resolveMatch(
@@ -125,7 +129,9 @@ describe("ReplaySession & SessionManager (session.ts)", () => {
 
 describe("FixtureStore Comprehensive Operations (store.ts)", () => {
   it("resolves fixture paths, validates inputs, handles corrupted files, append, remove, and persistence errors", () => {
-    expect(resolveFixtureFilePath({}, "/tmp/root")).toBe("/tmp/root/fixtures/mock-replay-session.json");
+    expect(resolveFixtureFilePath({}, "/tmp/root")).toBe(
+      "/tmp/root/fixtures/mock-replay-session.json"
+    );
     expect(resolveFixtureFilePath({ fixturesDir: "fx" }, "/tmp/root")).toBe(
       "/tmp/root/fx/mock-replay-session.json"
     );
@@ -200,7 +206,10 @@ describe("FixtureStore Comprehensive Operations (store.ts)", () => {
       response: { status: 200, headers: {}, body: { n: 1 } }
     };
     dirStore.save(baseEntry, { append: true });
-    dirStore.save({ ...baseEntry, response: { ...baseEntry.response, body: { n: 2 } } }, { append: true });
+    dirStore.save(
+      { ...baseEntry, response: { ...baseEntry.response, body: { n: 2 } } },
+      { append: true }
+    );
     dirStore.save({ ...baseEntry, sequenceIndex: 5, order: 2 }, { append: true });
     dirStore.save({ ...baseEntry, sessionId: "s1", scenario: "err", sequenceIndex: 0 });
     dirStore.save({ ...baseEntry, sessionId: "s1", scenario: "err", sequenceIndex: 0, order: 1 });
@@ -209,8 +218,12 @@ describe("FixtureStore Comprehensive Operations (store.ts)", () => {
     dirStore.save({ ...baseEntry, sessionId: "s2", sequenceIndex: 0 });
     dirStore.save({ ...baseEntry, sessionId: "s2", order: 1 });
 
-    expect(dirStore.findAll("GET::/seq::null", { sessionId: null, scenario: null })).toHaveLength(3);
-    expect(dirStore.findAll("GET::/seq::null", { sessionId: "s1", scenario: "err" })).toHaveLength(1);
+    expect(dirStore.findAll("GET::/seq::null", { sessionId: null, scenario: null })).toHaveLength(
+      3
+    );
+    expect(dirStore.findAll("GET::/seq::null", { sessionId: "s1", scenario: "err" })).toHaveLength(
+      1
+    );
     expect(dirStore.findAll("GET::/seq::null", { sessionId: "s2" })).toHaveLength(2);
 
     expect(dirStore.remove("GET::/seq::null", { sequenceIndex: 999 })).toBe(false);
@@ -218,9 +231,9 @@ describe("FixtureStore Comprehensive Operations (store.ts)", () => {
     expect(dirStore.remove("GET::/seq::null", { sequenceIndex: 0, sessionId: null })).toBe(true);
 
     // Realtime save / upsert by id and by signature/session/scenario/seq + removeRealtimeSession
-    expect(() =>
-      dirStore.saveRealtimeSession({} as unknown as RealtimeSessionRecord)
-    ).toThrow(MockReplayFixtureError);
+    expect(() => dirStore.saveRealtimeSession({} as unknown as RealtimeSessionRecord)).toThrow(
+      MockReplayFixtureError
+    );
 
     const rt1: RealtimeSessionRecord = {
       id: "rt-1",
@@ -346,10 +359,7 @@ describe("OpenAPI & Seeder Comprehensive Tests (seeder.ts)", () => {
             }
           },
           get: {
-            parameters: [
-              { $ref: "#/components/parameters/BrokenRef" },
-              { name: "id", in: "path" }
-            ],
+            parameters: [{ $ref: "#/components/parameters/BrokenRef" }, { name: "id", in: "path" }],
             responses: {
               "200": { description: "Plain text OK without schema" },
               "400": {
@@ -553,7 +563,9 @@ describe("OpenAPI & Seeder Comprehensive Tests (seeder.ts)", () => {
       scenario: "custom"
     });
     expect(createSeedFixture({ url: "" }).request.url).toBe("/");
-    expect(noErrFixtures.every((f) => f.response.status < 400 && f.scenario === "custom")).toBe(true);
+    expect(noErrFixtures.every((f) => f.response.status < 400 && f.scenario === "custom")).toBe(
+      true
+    );
 
     // Seed 204 No Content and non-REST (JSON-RPC) fixture
     const noContent = createSeedFixture({ method: "DELETE", url: "" }, { status: 204 });
@@ -628,9 +640,9 @@ describe("MockReplayEngine Complete API & Edge Cases (engine.ts)", () => {
     expect(s.getOccurrenceCount(hit.signature)).toBe(0);
 
     // Filtering getFixtures & getFixtureSequence & exportFixtures
-    expect(engine.getFixtures({ sessionId: "work", protocol: "rest", scenario: null })).toHaveLength(
-      1
-    );
+    expect(
+      engine.getFixtures({ sessionId: "work", protocol: "rest", scenario: null })
+    ).toHaveLength(1);
     expect(engine.getFixtures({ sessionId: "other" })).toHaveLength(0);
     expect(engine.getFixtures({ protocol: "graphql" })).toHaveLength(0);
     expect(engine.getFixtures({ scenario: "empty" })).toHaveLength(0);
@@ -841,15 +853,24 @@ describe("MockReplayEngine Complete API & Edge Cases (engine.ts)", () => {
           protocol: "graphql",
           scenario: "err",
           recordedAt: "2026-01-01T00:00:00Z",
-          request: { method: "POST", url: "/graphql", headers: {}, body: { query: "query Q { a }" } },
+          request: {
+            method: "POST",
+            url: "/graphql",
+            headers: {},
+            body: { query: "query Q { a }" }
+          },
           response: { status: 200, headers: {}, body: { data: { a: 1 } } }
         }
       ]
     });
     // Querying from a different session sees no shared entries -> _filterByScenario([], ...)
-    expect(isoEngine.findMatch({ method: "GET", url: "/iso" }, { sessionId: "other" }).entry).toBeNull();
+    expect(
+      isoEngine.findMatch({ method: "GET", url: "/iso" }, { sessionId: "other" }).entry
+    ).toBeNull();
     // Querying with explicit empty scenario "" falls back to "default"
-    expect(isoEngine.findMatch({ method: "GET", url: "/tie" }, { scenario: "" }).entry).not.toBeNull();
+    expect(
+      isoEngine.findMatch({ method: "GET", url: "/tie" }, { scenario: "" }).entry
+    ).not.toBeNull();
     // Sorting candidates with mixed missing/present sequenceIndex & order
     const tieSeq = isoEngine.getFixtureSequence("GET::/tie::null");
     expect(tieSeq).toHaveLength(5);
@@ -864,7 +885,9 @@ describe("MockReplayEngine Complete API & Edge Cases (engine.ts)", () => {
         response: { status: 200, headers: {}, body: { v: 2 } }
       }
     ]);
-    expect(isoEngine.getFixtureSequence("GET::/seed-no-seq::null")[0].response.body).toEqual({ v: 2 });
+    expect(isoEngine.getFixtureSequence("GET::/seed-no-seq::null")[0].response.body).toEqual({
+      v: 2
+    });
     // Protocol, sessionId & scenario filtering on entries
     expect(isoEngine.getFixtures({ protocol: "rest" }).length).toBeGreaterThanOrEqual(4);
     expect(isoEngine.getFixtures({ protocol: "graphql" })).toHaveLength(1);

@@ -1,0 +1,31 @@
+name: General Task / Maintenance
+description: Track a maintenance chore, refactoring task, or infrastructure improvement.
+title: "[Task]: "
+labels: ["chore"]
+body:
+  - type: textarea
+    id: objective
+    attributes:
+      label: Objective
+      description: Summarize what needs to be accomplished and why.
+    validations:
+      required: true
+
+  - type: textarea
+    id: acceptance_criteria
+    attributes:
+      label: Acceptance Criteria
+      description: List the concrete outcomes required to consider this task complete.
+      placeholder: |
+        - [ ] Criterion 1
+        - [ ] Criterion 2
+    validations:
+      required: true
+
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional Context
+      description: Include relevant links, PRs, or technical notes.
+    validations:
+      required: false

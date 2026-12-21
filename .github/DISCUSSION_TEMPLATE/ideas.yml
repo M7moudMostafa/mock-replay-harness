@@ -1,0 +1,33 @@
+title: "[Idea]: "
+labels:
+  - enhancement
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Share ideas for new protocols, matching strategies, developer workflows, or API enhancements.
+        When an idea is scoped and ready for implementation tracking, it can be promoted to a [Feature Request](https://github.com/M7moudMostafa/mock-replay-harness/issues/new?template=feature_request.yml).
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or Opportunity
+      description: What workflow challenge or use case inspired this idea?
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed Direction
+      description: Outline how you envision this working, including any sample API or configuration sketch.
+    validations:
+      required: true
+
+  - type: textarea
+    id: tradeoffs
+    attributes:
+      label: Trade-offs & Compatibility
+      description: Mention any considerations around backward compatibility, bundle size, browser safety, or zero runtime dependencies.
+    validations:
+      required: false

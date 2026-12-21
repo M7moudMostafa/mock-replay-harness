@@ -1,0 +1,17 @@
+title: ""
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use **General** for open-ended community conversations about offline frontend development, deterministic testing, or the Mock & Replay Harness roadmap.
+
+        - Need help with a specific problem? Use **Q&A**.
+        - Found a reproducible bug? Open a [Bug Report](https://github.com/M7moudMostafa/mock-replay-harness/issues/new?template=bug_report.yml).
+
+  - type: textarea
+    id: topic
+    attributes:
+      label: Discussion Topic
+      description: Share your thoughts, feedback, or topic for discussion.
+    validations:
+      required: true

@@ -169,7 +169,10 @@ function applyCustomRules(
       continue;
     }
 
-    if (typeof rule.match === "function" && !rule.match(current, matchingCfg as NormalizedMatchingConfig)) {
+    if (
+      typeof rule.match === "function" &&
+      !rule.match(current, matchingCfg as NormalizedMatchingConfig)
+    ) {
       continue;
     }
 
@@ -214,7 +217,7 @@ export function createProtocolRegistry(
 ): ProtocolRegistry {
   const protocolsCfg = isNormalizedProtocolsConfig(options)
     ? options
-    : normalizeProtocolsConfig(options as MockReplayEngineOptions);
+    : normalizeProtocolsConfig(options);
 
   const customFromMatching = Array.isArray(options.customMatchers) ? options.customMatchers : [];
   const customFromProtocols = protocolsCfg.custom;
@@ -433,7 +436,9 @@ export function createProtocolRegistry(
     }
 
     scored.sort((a, b) => b.score - a.score);
-    const closestMatches: MissCandidate[] = scored.slice(0, 3).map(({ score: _s, ...rest }) => rest);
+    const closestMatches: MissCandidate[] = scored
+      .slice(0, 3)
+      .map(({ score: _s, ...rest }) => rest);
 
     return {
       protocol: resolved.protocol,

@@ -17,17 +17,14 @@ describe("Fetch Interceptor", () => {
   it("records real fetch requests and scrubs sensitive fields", async () => {
     const recorded: FixtureEntry[] = [];
     const backendSpy = vi.fn(async () => {
-      return new Response(
-        JSON.stringify({ id: 42, name: "Widget", apiKey: "secret-key-999" }),
-        {
-          status: 201,
-          statusText: "Created",
-          headers: { "Content-Type": "application/json", "X-Backend": "live" }
-        }
-      );
+      return new Response(JSON.stringify({ id: 42, name: "Widget", apiKey: "secret-key-999" }), {
+        status: 201,
+        statusText: "Created",
+        headers: { "Content-Type": "application/json", "X-Backend": "live" }
+      });
     });
 
-    globalThis.fetch = backendSpy as unknown as typeof globalThis.fetch;
+    globalThis.fetch = backendSpy;
 
     const uninstall = installFetchHarness({
       mode: "record",
@@ -67,7 +64,7 @@ describe("Fetch Interceptor", () => {
       });
     });
 
-    globalThis.fetch = liveBackendSpy as unknown as typeof globalThis.fetch;
+    globalThis.fetch = liveBackendSpy;
 
     const uninstallRecord = installFetchHarness({
       mode: "record",
@@ -83,7 +80,7 @@ describe("Fetch Interceptor", () => {
     const offlineBackendSpy = vi.fn(async () => {
       throw new Error("Backend is offline — this must NEVER be called in replay mode!");
     });
-    globalThis.fetch = offlineBackendSpy as unknown as typeof globalThis.fetch;
+    globalThis.fetch = offlineBackendSpy;
 
     const uninstallReplay = installFetchHarness({
       mode: "replay",
@@ -105,7 +102,7 @@ describe("Fetch Interceptor", () => {
     const offlineBackendSpy = vi.fn(async () => {
       return new Response("should not happen");
     });
-    globalThis.fetch = offlineBackendSpy as unknown as typeof globalThis.fetch;
+    globalThis.fetch = offlineBackendSpy;
 
     const uninstall = installFetchHarness({
       mode: "replay",
@@ -125,7 +122,7 @@ describe("Fetch Interceptor", () => {
   it("handles 204 No Content and plain text responses cleanly", async () => {
     const recorded: FixtureEntry[] = [];
     const backendSpy = vi.fn(async (input: RequestInfo | URL) => {
-      const url = String(input);
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
       if (url.includes("/delete")) {
         return new Response(null, { status: 204, statusText: "No Content" });
       }
@@ -135,7 +132,7 @@ describe("Fetch Interceptor", () => {
       });
     });
 
-    globalThis.fetch = backendSpy as unknown as typeof globalThis.fetch;
+    globalThis.fetch = backendSpy;
 
     const uninstallRecord = installFetchHarness({
       mode: "record",
@@ -149,7 +146,7 @@ describe("Fetch Interceptor", () => {
     uninstallRecord();
 
     const offlineSpy = vi.fn();
-    globalThis.fetch = offlineSpy as unknown as typeof globalThis.fetch;
+    globalThis.fetch = offlineSpy;
 
     const uninstallReplay = installFetchHarness({
       mode: "replay",
@@ -178,7 +175,7 @@ describe("Fetch Interceptor", () => {
       });
     });
 
-    globalThis.fetch = backendSpy as unknown as typeof globalThis.fetch;
+    globalThis.fetch = backendSpy;
 
     const uninstall = installFetchHarness({
       mode: "auto",

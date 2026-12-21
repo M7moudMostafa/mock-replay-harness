@@ -57,8 +57,12 @@ describe("Server Harness Complete Coverage (server/index.ts)", () => {
     const userRtOnRecord = vi.fn();
 
     globalThis.fetch = vi.fn(
-      async () => new Response(JSON.stringify({ ok: 1 }), { status: 200, headers: { "content-type": "application/json" } })
-    ) as unknown as typeof globalThis.fetch;
+      async () =>
+        new Response(JSON.stringify({ ok: 1 }), {
+          status: 200,
+          headers: { "content-type": "application/json" }
+        })
+    );
     globalThis.WebSocket = class FakeWS {} as unknown as typeof WebSocket;
     globalThis.EventSource = class FakeES {} as unknown as typeof EventSource;
 
@@ -234,7 +238,10 @@ describe("Vite Plugin Complete Coverage (vite/index.ts)", () => {
       include: [/^\/api/],
       autoInstall: false,
       realtime: { websocket: false },
-      sequencing: { onExhausted: "fallback", fallbackResponse: { status: 200, body: { ok: true } } },
+      sequencing: {
+        onExhausted: "fallback",
+        fallbackResponse: { status: 200, body: { ok: true } }
+      },
       logging: { enabled: true, level: "debug", writer: (_l, m) => logs.push(m) }
     });
 
@@ -268,10 +275,12 @@ describe("Vite Plugin Complete Coverage (vite/index.ts)", () => {
     expect((await mockServer.invoke("/__mock_replay/record", "POST", "{bad")).statusCode).toBe(400);
     expect((await mockServer.invoke("/__mock_replay/record", "POST", "")).statusCode).toBe(400);
 
-    expect((await mockServer.invoke("/__mock_replay/realtime/record", "GET")).nextCalled).toBe(true);
-    expect((await mockServer.invoke("/__mock_replay/realtime/record", "POST", "{}")).statusCode).toBe(
-      400
+    expect((await mockServer.invoke("/__mock_replay/realtime/record", "GET")).nextCalled).toBe(
+      true
     );
+    expect(
+      (await mockServer.invoke("/__mock_replay/realtime/record", "POST", "{}")).statusCode
+    ).toBe(400);
     expect(
       (await mockServer.invoke("/__mock_replay/realtime/record", "POST", "{bad")).statusCode
     ).toBe(400);
@@ -420,13 +429,8 @@ describe("Vite Plugin Complete Coverage (vite/index.ts)", () => {
       ).statusCode
     ).toBe(204);
     expect(
-      (
-        await extraServer.invoke(
-          "/__mock_replay/log",
-          "POST",
-          JSON.stringify({ type: "noop" })
-        )
-      ).statusCode
+      (await extraServer.invoke("/__mock_replay/log", "POST", JSON.stringify({ type: "noop" })))
+        .statusCode
     ).toBe(204);
   });
 });
@@ -555,10 +559,13 @@ describe("CLI In-Process Comprehensive Coverage (cli.ts)", () => {
     expect(inter1.out).toContain("Created Vite config: vite.config.js");
 
     // Re-run interactive init on existing files answering "y" and "" (defaultNo)
-    const inter2 = await runCaptured(["init", "--dir", interactiveDir, "--fixtures-dir", "./my-fixtures"], {
-      isTTY: true,
-      answers: ["", "", "yes", ""]
-    });
+    const inter2 = await runCaptured(
+      ["init", "--dir", interactiveDir, "--fixtures-dir", "./my-fixtures"],
+      {
+        isTTY: true,
+        answers: ["", "", "yes", ""]
+      }
+    );
     expect(inter2.code).toBe(0);
 
     // Seed: missing args, default fixture file, with --req-body, --append, --scenario
@@ -597,8 +604,14 @@ describe("CLI In-Process Comprehensive Coverage (cli.ts)", () => {
           "/api/ping": {
             get: {
               responses: {
-                "200": { description: "OK", content: { "application/json": { example: { ok: true } } } },
-                "500": { description: "Err", content: { "application/json": { example: { err: true } } } }
+                "200": {
+                  description: "OK",
+                  content: { "application/json": { example: { ok: true } } }
+                },
+                "500": {
+                  description: "Err",
+                  content: { "application/json": { example: { err: true } } }
+                }
               }
             }
           }
@@ -725,6 +738,7 @@ describe("CLI In-Process Comprehensive Coverage (cli.ts)", () => {
     });
     expect((await runCaptured(["inspect", richFile])).code).toBe(1);
     vi.spyOn(fs, "existsSync").mockImplementationOnce(() => {
+      // eslint-disable-next-line @typescript-eslint/only-throw-error -- intentionally tests non-Error throw handling
       throw "non-error-crash";
     });
     expect((await runCaptured(["inspect", richFile])).code).toBe(1);

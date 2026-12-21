@@ -124,7 +124,8 @@ describe("Modular Smart Matching Engine & Diagnostics (v3.0.0)", () => {
 
   it("validates unsupported protocol keys and invalid custom matcher definitions clearly", () => {
     expect(
-      () => new MockReplayEngine({ protocols: { grpc: true } as unknown as Record<string, unknown> })
+      () =>
+        new MockReplayEngine({ protocols: { grpc: true } as unknown as Record<string, unknown> })
     ).toThrow(MockReplayConfigError);
     expect(
       () =>
@@ -135,7 +136,7 @@ describe("Modular Smart Matching Engine & Diagnostics (v3.0.0)", () => {
     expect(
       () =>
         new MockReplayEngine({
-          protocols: { custom: [{ name: "bad" } as CustomProtocolMatcherObject] }
+          protocols: { custom: [{ name: "bad" }] }
         })
     ).toThrow(MockReplayConfigError);
   });

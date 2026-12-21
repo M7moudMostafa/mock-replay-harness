@@ -10,7 +10,6 @@ import type {
   FixtureEntry,
   HeadersInput,
   JsonPathToken,
-  MockReplayEngineOptions,
   NormalizedSanitizationConfig,
   RealtimeSessionRecord,
   SanitizationOptions,
@@ -140,13 +139,14 @@ function redactPathTokens(
   }
 
   if (Array.isArray(value)) {
+    const arr = value as unknown[];
     if (token.type === "wildcard") {
-      if (isLast) return value.map(() => replacement);
-      return value.map((item) => redactPathTokens(item, tokens, tokenIndex + 1, replacement));
+      if (isLast) return arr.map(() => replacement);
+      return arr.map((item) => redactPathTokens(item, tokens, tokenIndex + 1, replacement));
     }
     if (token.type === "index") {
-      if (token.value < 0 || token.value >= value.length) return value;
-      return value.map((item, idx) =>
+      if (token.value < 0 || token.value >= arr.length) return arr;
+      return arr.map((item, idx) =>
         idx === token.value
           ? isLast
             ? replacement
@@ -154,7 +154,7 @@ function redactPathTokens(
           : item
       );
     }
-    return value;
+    return arr;
   }
 
   const record = value as Record<string, unknown>;
@@ -202,7 +202,7 @@ export function createSanitizer(options: CreateSanitizerOptions = {}): Sanitizer
     ? normalizedOpts
     : normalizeSanitizationConfig(
         isPlainObject(normalizedOpts.sanitization)
-          ? (normalizedOpts as MockReplayEngineOptions)
+          ? normalizedOpts
           : { sanitization: options as SanitizationOptions }
       );
 

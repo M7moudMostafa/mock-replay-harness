@@ -11,7 +11,11 @@ interface DecodedWsFrame {
   payload: Buffer;
 }
 
-function encodeWsFrame(opcode: number, payloadBuf: Buffer | Uint8Array | number[], masked = false): Buffer {
+function encodeWsFrame(
+  opcode: number,
+  payloadBuf: Buffer | Uint8Array | number[],
+  masked = false
+): Buffer {
   const payload = Buffer.isBuffer(payloadBuf) ? payloadBuf : Buffer.from(payloadBuf);
   const len = payload.length;
   const maskBit = masked ? 0x80 : 0x00;
@@ -465,7 +469,7 @@ export function createNodeWebSocketClientClass(): typeof WebSocket {
           encodeWsFrame(0x2, Buffer.from(data.buffer, data.byteOffset, data.byteLength), true)
         );
       } else {
-        this._socket.write(encodeWsFrame(0x1, Buffer.from(String(data), "utf-8"), true));
+        this._socket.write(encodeWsFrame(0x2, Buffer.from(new Uint8Array(data)), true));
       }
     }
 

@@ -300,11 +300,11 @@ describe("Vite Plugin Integration (Record -> Persist -> Stop Backend -> Replay)"
     const fixturesRes = await fetch(`${viteUrl}/__mock_replay/fixtures`);
     const payload = await fixturesRes.json();
     expect(payload.fixtures).toHaveLength(3);
-    expect(payload.fixtures.map((f: { response: { body: { status: string } } }) => f.response.body.status)).toEqual([
-      "pending",
-      "processing",
-      "completed"
-    ]);
+    expect(
+      payload.fixtures.map(
+        (f: { response: { body: { status: string } } }) => f.response.body.status
+      )
+    ).toEqual(["pending", "processing", "completed"]);
   });
 
   it("supports minimal mockReplay({ mode: 'auto', fixturesDir }) with multi-protocol & real-time endpoints (v3/v4)", async () => {

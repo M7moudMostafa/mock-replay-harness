@@ -50,15 +50,11 @@ export function buildRealtimeSignature(
 ): string {
   const normKind = normalizeRealtimeKind(kind);
   const prefix =
-    normKind === "websocket"
-      ? "WS"
-      : normKind === "sse"
-        ? "SSE"
-        : String(normKind).toUpperCase();
+    normKind === "websocket" ? "WS" : normKind === "sse" ? "SSE" : String(normKind).toUpperCase();
   const normalizedUrl = normalizeUrl(url, options.matching ?? options);
   const protocols =
     Array.isArray(options.protocols) && options.protocols.length > 0
-      ? `::${JSON.stringify([...options.protocols].sort())}`
+      ? `::${JSON.stringify([...(options.protocols as readonly string[])].sort())}`
       : "";
   return `${prefix}::${normalizedUrl}${protocols}`;
 }
@@ -160,7 +156,9 @@ export class RealtimeSessionManager {
       normKind === "websocket" &&
       this.config.websocket.excludeProtocols.length > 0 &&
       Array.isArray(protocols) &&
-      protocols.some((p) => this.config.websocket.excludeProtocols.includes(p))
+      (protocols as readonly string[]).some((p) =>
+        this.config.websocket.excludeProtocols.includes(p)
+      )
     ) {
       return false;
     }

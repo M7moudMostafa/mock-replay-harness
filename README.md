@@ -1,46 +1,49 @@
 # Mock & Replay Harness
 
+[![CI](https://github.com/M7moudMostafa/mock-replay-harness/actions/workflows/ci.yml/badge.svg)](https://github.com/M7moudMostafa/mock-replay-harness/actions/workflows/ci.yml)
 [![npm version](https://img.shields.io/npm/v/mock-replay-harness.svg)](https://www.npmjs.com/package/mock-replay-harness)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
+[![Node.js >= 18](https://img.shields.io/badge/node-%3E%3D18.0.0-brightgreen.svg)](https://nodejs.org/)
+[![Dependencies: Zero](https://img.shields.io/badge/dependencies-0-brightgreen.svg)](./package.json)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 
-A developer-focused, zero-dependency **Mock & Replay Harness** that records, mocks, and deterministically replays **REST (Fetch & XHR)**, **JSON-RPC 2.0**, **GraphQL**, **WebSockets**, and **Server-Sent Events (SSE)** — so frontend developers can build and test without depending on a live backend.
-
-## Highlights in v4.1.0
-
-- **Complete Strict TypeScript Architecture (v4.1.0)** — 100% of the library migrated to strict TypeScript (`strict: true`, zero `@ts-ignore`, zero runtime dependencies) with bundled `.d.ts` declaration files, declaration maps, source maps, generics (`findMatch<TResBody>()`, `FixtureEntry<TReq, TRes>`), and runtime type guards (`isFixtureEntry`, `isFixtureFileSchema`, `isRealtimeSessionRecord`).
-- **Dual ESM & CommonJS Support (v4.1.0)** — Ships compiled ESM (`dist/esm`) and CommonJS (`dist/cjs`) builds with conditional `package.json` `exports` for all 5 subpaths and full IntelliSense/autocomplete — ready to consume with zero TypeScript setup required by end users.
-- **Engine, Store & Reliability Improvements (v4.1.0)** — Eliminates duplicate request sanitization on the hot matching path, pre-compiles regex/JSON-path matching rules once per config, adds `hasFixture()`, `exportFixtures()`, scenario filtering across `getFixtures()` / `getFixtureSequence()` / `FixtureStore.remove()`, deterministic sorted `fixturesDir` loading, and **100% test coverage** (Statements, Branches, Functions, Lines) across every source module.
-- **Effortless Developer Experience** — Drop `mockReplay({ mode: 'auto', fixturesDir: './fixtures' })` into `vite.config.ts` or run `npx mock-replay-harness init`. All supported protocols initialize automatically with sensible defaults, clear validation errors, and readable terminal logs.
-- **JSON-RPC 2.0 Support (v3.0.0)** — Detects single calls, notifications, errors, and batch requests; matches by `method` + normalized `params` on shared endpoints; ignores dynamic request `id`s during matching and automatically synchronizes response `id`s on replay.
-- **GraphQL Support (v3.0.0)** — Recognizes queries, mutations, anonymous operations, batches, GET queries, `application/graphql`, and persisted queries (APQ); ignores comments, whitespace, and commas; matches by operation type, operation name, and normalized variables; preserves `data`, `errors`, and `extensions`.
-- **Modular Smart Matching & Miss Diagnostics (v3.0.0)** — Protocol-specific matchers, custom protocol registration (`protocols.custom` / `registerProtocol()`), custom matching rules (`matching.rules`), and actionable closest-fixture diffs whenever a replay miss occurs.
-- **WebSocket Recording & Replay (v4.0.0)** — Intercepts `WebSocket` connections, captures full lifecycles (`open`, outgoing `send`, incoming `message`, `error`, `close`) with text and binary (`ArrayBuffer` / `Blob`) payloads, preserves message order, and replays completely offline.
-- **Server-Sent Events (SSE) Recording & Replay (v4.0.0)** — Intercepts `EventSource`, records unnamed and custom named events (`addEventListener`), preserves `lastEventId`, data, ordering, errors, and reconnection sequences, and supports long-running streams with leak-free cancellation.
-- **Time-Aware Replay Engine (v4.0.0)** — Replays recorded real-time events in `realtime` (1×), `accelerated` (`speed: 5`), or `instant` (0ms deterministic) mode, with `pause()`, `resume()`, `step()`, `advanceBy(ms)`, `maxDelayMs`, and `syncOutgoing` support.
-- **Cross-Version Stability & Backward Compatibility (v1.x–v4.x)** — Verified CI compatibility across Node.js 18/20/22/24 and Vite 4/5/6, full backward compatibility with existing REST/Fetch/XHR fixtures and configs, stateful isolated sessions, request sequencing & polling, named scenarios, contract-first seeding / OpenAPI import, Next.js App Router SSR harness, automatic secret sanitization, atomic fixture persistence, and **zero runtime dependencies**.
+**Mock & Replay Harness** is a deterministic, strict TypeScript, zero-runtime-dependency recording and replay engine for **REST (`fetch` & `XMLHttpRequest`)**, **JSON-RPC 2.0**, **GraphQL**, **WebSockets**, and **Server-Sent Events (SSE)**. Record real backend traffic once, persist automatically sanitized fixtures, and develop or test completely offline.
 
 ---
 
 ## Table of Contents
 
-1. [Installation](#installation)
-2. [Quick Start](#quick-start)
-3. [TypeScript Usage & Module Formats](#typescript-usage--module-formats)
-4. [Configuration](#configuration)
-5. [Record and Replay Modes](#record-and-replay-modes)
-6. [REST Support](#rest-support)
-7. [JSON-RPC 2.0 Support](#json-rpc-20-support)
-8. [GraphQL Support](#graphql-support)
-9. [WebSocket Support](#websocket-support)
-10. [Server-Sent Events (SSE) Support](#server-sent-events-sse-support)
-11. [Time-Aware Replay Engine](#time-aware-replay-engine)
-12. [Fixture Structure](#fixture-structure)
-13. [Custom Matchers & Rules](#custom-matchers--rules)
-14. [CLI Reference](#cli-reference)
-15. [Error Handling & Troubleshooting](#error-handling--troubleshooting)
-16. [Migration Guides](#migration-guides)
-17. [API Reference](#api-reference)
-18. [Real-World Examples](#real-world-examples)
+- [Key Features](#key-features)
+- [Installation](#installation)
+- [Quick Start](#quick-start)
+- [Basic Usage](#basic-usage)
+- [Advanced Usage](#advanced-usage)
+- [TypeScript Support](#typescript-support)
+- [API Reference](#api-reference)
+- [Configuration Options](#configuration-options)
+- [Practical Examples](#practical-examples)
+- [Error Handling](#error-handling)
+- [Testing](#testing)
+- [Development Setup](#development-setup)
+- [Available npm Scripts](#available-npm-scripts)
+- [Browser and Runtime Compatibility](#browser-and-runtime-compatibility)
+- [Project Architecture](#project-architecture)
+- [Contributing](#contributing)
+- [Code of Conduct](#code-of-conduct)
+- [License](#license)
+- [Changelog and Release Notes](#changelog-and-release-notes)
+
+---
+
+## Key Features
+
+- **Multi-Protocol HTTP Engine**: Native auto-detection and deterministic matching for **REST** (`fetch` and `XMLHttpRequest`), **JSON-RPC 2.0** (single calls, notifications, errors, dynamic `id` syncing, and batch resolution), and **GraphQL** (queries, mutations, anonymous operations, batches, GET requests, `application/graphql`, and persisted queries).
+- **Real-Time Stream Recording & Replay**: Intercepts `WebSocket` (text and binary `ArrayBuffer` / `TypedArray` / `Blob` frames, optional `syncOutgoing`) and `EventSource` SSE streams (unnamed and custom named events, `lastEventId`, error and reconnect lifecycles).
+- **Time-Aware Deterministic Scheduler**: Replays WebSocket and SSE recordings via `RealtimeScheduler` in `realtime` (1x), `accelerated` (`speed` multiplier), or `instant` (0ms) modes with `pause()`, `resume()`, `step()`, `advanceBy(ms)`, and `maxDelayMs` controls.
+- **Smart Request Matching & Diagnostics**: Deterministic URL/query/JSON normalization, `ignorePaths`, opt-in `ignoreUuids` / `ignoreTimestamps` / `ignoreNonces` / `ignorePatterns`, pluggable custom protocol matchers (`protocols.custom`), custom matching rules (`matching.rules`), and actionable closest-fixture diffs on replay misses.
+- **Stateful Sessions, Sequencing & Named Scenarios**: Isolated replay sessions, ordered polling sequence playback (`repeat-last`, `cycle`, `error`, `fallback`), named scenarios (`default`, `empty`, `error`), and contract-first seeding / OpenAPI 3.x & Swagger 2.0 import.
+- **Automatic Secret Sanitization**: Redacts sensitive headers, request/response body fields, query parameters, JWT/Bearer/Basic credentials, and custom regex patterns before persistence without mutating live traffic.
+- **Strict TypeScript & Dual ESM/CJS Distribution**: Compiled ESM (`dist/esm`) and CommonJS (`dist/cjs`) outputs with `.d.ts` declarations, source maps, generics, runtime type guards, a browser-safe entrypoint (zero Node.js built-ins), and **zero runtime dependencies**.
+- **First-Class Integrations**: Vite dev-server plugin (`mockReplay()`), browser harness (`mock-replay-harness/browser`), Node.js / Next.js App Router server harness (`mock-replay-harness/server`), and the `mock-replay-harness` CLI.
 
 ---
 
@@ -50,24 +53,24 @@ A developer-focused, zero-dependency **Mock & Replay Harness** that records, moc
 npm install -D mock-replay-harness
 ```
 
-- Requires **Node.js >= 18.0.0** (CI-verified on Node.js 18, 20, 22, and 24).
-- **Vite (`>= 4.0.0`, CI-verified on Vite 4, 5, and 6)** is an optional peer dependency required only when using the Vite plugin.
-- **TypeScript types included** — ships compiled ESM & CommonJS JavaScript plus `.d.ts` declarations and source maps. Consumers do **not** need `typescript` installed.
+- Requires **Node.js `>= 18.0.0`**.
+- **Vite (`>= 4.0.0`)** is an optional peer dependency required only when using the Vite plugin.
+- **TypeScript declarations (`.d.ts`) are bundled** — consumers do not need `typescript` or a separate `@types/*` package.
 - **Zero runtime dependencies**.
 
 ---
 
 ## Quick Start
 
-### Option 1: Interactive Setup CLI
+### Option 1: Interactive CLI Setup
 
 ```bash
 npx mock-replay-harness init
 ```
 
-`init` automatically detects your Vite project, creates `./fixtures` with a starter fixture, generates a sample `mock-replay.config.js` (never overwriting existing files without permission), and prints the exact next steps.
+`init` detects Vite projects automatically, creates `./fixtures` with a starter fixture, generates a sample `mock-replay.config.js` without overwriting existing files, and prints exact integration instructions.
 
-### Option 2: Minimal Vite Configuration (`vite.config.ts`)
+### Option 2: Vite Plugin (`vite.config.ts`)
 
 ```ts
 import { defineConfig } from "vite";
@@ -77,30 +80,13 @@ export default defineConfig({
   plugins: [
     mockReplay({
       mode: "auto",
-      fixturesDir: "./fixtures",
-    }),
-  ],
+      fixturesDir: "./fixtures"
+    })
+  ]
 });
 ```
 
-Start your Vite dev server (`npm run dev`). You will see clear developer feedback in your terminal:
-
-```text
-Mock & Replay Harness
-
-Mode: AUTO
-Fixtures: ./fixtures
-Protocols: REST, JSON-RPC 2.0, GraphQL, WebSocket, SSE
-
-All systems ready.
-
-[REPLAY] GET /api/users
-[RECORD] POST /api/users
-[REPLAY] JSON-RPC: getDeviceInfo
-[REPLAY] GraphQL: GetMovies
-```
-
-Switch modes anytime without editing `vite.config.js` (when `mode` is omitted or delegates to `process.env.MOCK_REPLAY_MODE`):
+Start your dev server with `npm run dev`. When `mode` is omitted or delegates to `MOCK_REPLAY_MODE`, switch modes without modifying config files:
 
 ```bash
 MOCK_REPLAY_MODE=record npm run dev
@@ -109,30 +95,44 @@ MOCK_REPLAY_MODE=auto npm run dev
 MOCK_REPLAY_MODE=passthrough npm run dev
 ```
 
-### Option 3: Programmatic Browser / Test Setup
+---
 
-```js
+## Basic Usage
+
+### Record and Replay Modes
+
+| Mode            | Behavior                                                                                                                                   |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `"record"`      | Forwards HTTP requests and real-time connections to the live backend and persists sanitized fixtures and sessions.                         |
+| `"replay"`      | Serves exclusively from saved fixtures and real-time sessions with zero live network traffic. Throws `MockReplayMissError` on HTTP misses. |
+| `"auto"`        | Replays matching fixtures/sessions when present; transparently records missing ones against the live backend.                              |
+| `"passthrough"` | Completely bypasses interception and passes native `fetch`, `XMLHttpRequest`, `WebSocket`, and `EventSource` straight through.             |
+| `"strict"`      | Alias for `"replay"`.                                                                                                                      |
+
+### Browser Harness (`mock-replay-harness/browser`)
+
+```ts
 import { installHarness } from "mock-replay-harness/browser";
 
 const harness = installHarness({
   mode: "replay",
   fixtures: recordedFixtures,
   realtimeSessions: recordedRealtimeSessions,
-  realtime: { timing: "instant" },
+  realtime: { timing: "instant" }
 });
 
-// REST, JSON-RPC, GraphQL, WebSocket, and EventSource now replay offline
-const res = await fetch("/api/users");
+// REST, JSON-RPC 2.0, GraphQL, WebSocket, and EventSource now replay offline
+const response = await fetch("/api/users");
+const data = await response.json();
 
-// Reset state between tests
-harness.resetSession();
-harness.resetRealtime();
+// Switch modes at runtime if needed
+harness.setMode("record");
 
-// Stop active timers/connections and restore native browser APIs
+// Clean up timers and restore native globals when finished
 harness.uninstall();
 ```
 
-### Option 4: Node.js / Next.js Server Harness
+### Node.js / Next.js Server Harness (`mock-replay-harness/server`)
 
 ```ts
 import { installServerHarness } from "mock-replay-harness/server";
@@ -141,241 +141,43 @@ import type { MockReplayMode } from "mock-replay-harness";
 const harness = installServerHarness({
   mode: (process.env.MOCK_REPLAY_MODE as MockReplayMode | undefined) ?? "auto",
   fixturesDir: "./fixtures",
+  include: ["https://api.example.com"]
 });
+
+// Reload fixtures from disk at any time
+harness.reloadFixtures();
+```
+
+### CLI Workflow
+
+```bash
+# Seed a fixture before the backend exists
+npx mock-replay-harness seed GET /api/users --body '{"users":[]}' --scenario empty
+
+# Import endpoints from an OpenAPI 3.x / Swagger 2.0 JSON file
+npx mock-replay-harness import-openapi ./openapi.json --file fixtures/mock-replay-session.json
+
+# Inspect, check stats, validate, or clear recorded fixtures
+npx mock-replay-harness inspect fixtures/mock-replay-session.json
+npx mock-replay-harness stats fixtures/mock-replay-session.json
+npx mock-replay-harness validate fixtures/mock-replay-session.json
+npx mock-replay-harness clear fixtures/mock-replay-session.json
 ```
 
 ---
 
-## TypeScript Usage & Module Formats
+## Advanced Usage
 
-As of **v4.1.0**, `mock-replay-harness` is written in strict TypeScript (`strict: true`) and distributes **dual ESM + CommonJS** packages with bundled `.d.ts` declarations and `.d.ts.map` / `.js.map` source maps.
+### JSON-RPC 2.0
 
-### ESM & CommonJS Imports
+JSON-RPC 2.0 payloads (`{ jsonrpc: "2.0", method, params?, id? }` and batch arrays) are detected automatically on shared endpoints:
+
+- Matches by `method` and normalized `params` while ignoring dynamic request `id`s by default (`protocols.jsonRpc.ignoreId: true`).
+- Rewrites replayed response `id`s to match the incoming request `id` (including falsy `id: 0`, strings, and `null`) without mutating stored fixtures.
+- Preserves notifications (no `id`) and JSON-RPC error responses verbatim.
+- Composes batch responses from individually recorded method fixtures when no direct batch fixture exists (`resolveBatchFromIndividual: true`).
 
 ```ts
-// ESM (TypeScript / Node ESM / Vite / Bundlers)
-import {
-  MockReplayEngine,
-  mockReplay,
-  isFixtureEntry,
-  isFixtureFileSchema,
-  isRealtimeSessionRecord,
-  type FixtureEntry,
-  type MockReplayEngineOptions,
-} from "mock-replay-harness";
-import { installHarness } from "mock-replay-harness/browser";
-import { installServerHarness } from "mock-replay-harness/server";
-```
-
-```js
-// CommonJS (Node.js require)
-const { MockReplayEngine, mockReplay } = require("mock-replay-harness");
-const { installServerHarness } = require("mock-replay-harness/server");
-```
-
-### Typed Engine, Generics & Runtime Type Guards
-
-```ts
-import {
-  MockReplayEngine,
-  isFixtureFileSchema,
-  type MockReplayEngineOptions,
-} from "mock-replay-harness";
-
-interface UserListResponse {
-  users: Array<{ id: number; name: string }>;
-}
-
-const options: MockReplayEngineOptions = {
-  mode: "replay",
-  matching: { ignoreQueryParams: ["_t"], ignoreUuids: true },
-  protocols: { rest: true, jsonRpc: true, graphql: true },
-};
-
-const engine = new MockReplayEngine(options);
-
-// Validate untrusted JSON payloads at runtime with exported type guards
-const rawJson: unknown = JSON.parse(serializedFixtures);
-if (isFixtureFileSchema(rawJson)) {
-  engine.loadFixtures(rawJson);
-}
-
-// Check existence without advancing sequence cursors
-if (engine.hasFixture({ method: "GET", url: "/api/users" })) {
-  const match = engine.findMatch<UserListResponse>({ method: "GET", url: "/api/users" });
-  console.log(match.entry?.response.body.users);
-}
-
-// Export a schemaVersion: 1 snapshot (HTTP fixtures + real-time sessions)
-const snapshot = engine.exportFixtures();
-```
-
----
-
-## Configuration
-
-`mockReplay()` works with zero or minimal options and validates all values eagerly (throwing `MockReplayConfigError` on invalid options).
-
-### Minimal Config
-
-```js
-mockReplay({
-  mode: "auto",
-  fixturesDir: "./fixtures",
-});
-```
-
-### Full Configuration Reference
-
-```js
-mockReplay({
-  // Mode & storage
-  mode: "auto",                         // "auto" | "record" | "replay" | "passthrough" | "strict"
-  fixturesDir: "./fixtures",            // Directory for fixture persistence & loading
-  fixtureFile: "fixtures/session.json", // Optional explicit single fixture file path
-  include: ["/api", "/rpc", "/graphql"],// Optional allowlist (string | RegExp)
-  exclude: ["/__internal"],             // Optional denylist (string | RegExp)
-  replayDelayMs: 0,                     // Artificial delay for HTTP replays
-  silent: false,                        // Disable terminal banner & event logs
-
-  // Protocols (all enabled by default)
-  protocols: {
-    rest: true,
-    jsonRpc: {
-      enabled: true,
-      ignoreId: true,                   // Ignore dynamic JSON-RPC ids when matching
-      syncResponseId: true,             // Sync replayed response id to incoming request id
-      resolveBatchFromIndividual: true, // Compose batch reply from single fixtures if no batch fixture exists
-    },
-    graphql: {
-      enabled: true,
-      matchQuery: "anonymous-only",     // "anonymous-only" | "always" | "never"
-      ignoreFormatting: true,           // Ignore whitespace, comments, and commas
-      resolveBatchFromIndividual: true,
-    },
-    custom: [],                         // Custom protocol matchers
-  },
-
-  // Real-time (WebSocket & SSE)
-  realtime: {
-    enabled: true,
-    timing: "realtime",                 // "realtime" | "accelerated" | "instant"
-    speed: 1,                           // Playback speed multiplier (e.g. 5 = 5x faster)
-    maxDelayMs: null,                   // Optional cap on pauses between recorded events
-    websocket: {
-      enabled: true,
-      recordBinary: true,               // Base64-encode ArrayBuffer / Blob frames
-      syncOutgoing: false,              // Wait for client ws.send() before releasing subsequent server frames
-      excludeProtocols: ["vite-hmr"],   // Automatically preserves Vite HMR
-    },
-    sse: {
-      enabled: true,
-      recordReconnects: true,           // Capture error -> reconnect -> open cycles
-    },
-  },
-
-  // Smart request matching
-  matching: {
-    exact: false,
-    ignoreQueryParams: ["_t", "timestamp"],
-    ignoreBodyFields: ["timestamp", "_t"],
-    ignoreHeaders: ["x-request-id"],
-    matchHeaders: [],                   // string[] or "all"
-    ignorePaths: ["$.metadata.generatedAt"],
-    ignoreUuids: false,
-    ignoreTimestamps: false,
-    ignoreNonces: false,
-    normalizeTrailingSlash: false,
-    ignorePatterns: [],
-    rules: [],                          // Custom matching rules
-    customMatchers: [],                 // Custom protocol matchers
-  },
-
-  // Sequencing & polling
-  sequencing: {
-    enabled: true,
-    onExhausted: "repeat-last",         // "repeat-last" | "cycle" | "error" | "fallback"
-    fallbackResponse: null,
-  },
-
-  // Stateful sessions & named scenarios
-  stateful: {
-    enabled: true,
-    isolateSessions: true,
-    recordHistory: true,
-    defaultSessionId: "default",
-    sessionHeader: null,
-    scenario: "default",
-    scenarioHeader: null,
-  },
-
-  // Automatic secret sanitization
-  sanitization: {
-    enabled: true,
-    replacement: "[REDACTED]",
-    fields: [],                         // Merged with built-in sensitive fields
-    headers: [],                        // Merged with built-in sensitive headers
-    paths: [],
-    patterns: [],
-  },
-
-  // Logging
-  logging: {
-    enabled: true,
-    level: "info",                      // "silent" | "error" | "warn" | "info" | "debug"
-  },
-});
-```
-
-### Supported Environment Variables
-
-| Environment Variable | Purpose |
-| --- | --- |
-| `MOCK_REPLAY_MODE` / `VITE_MOCK_REPLAY_MODE` | Mode when `options.mode` is omitted (`auto`, `record`, `replay`, `passthrough`, `strict`) |
-| `MOCK_REPLAY_SCENARIO` / `VITE_MOCK_REPLAY_SCENARIO` | Active named scenario (`default`, `empty`, `error`, etc.) |
-| `MOCK_REPLAY_FIXTURES_DIR` | Default fixtures directory when neither `fixturesDir` nor `fixtureFile` is passed |
-| `MOCK_REPLAY_SPEED` / `VITE_MOCK_REPLAY_SPEED` | Real-time playback speed (`instant` or positive number like `5`) |
-
----
-
-## Record and Replay Modes
-
-| Mode | Behavior |
-| --- | --- |
-| `"record"` | Forwards requests and real-time connections to the live backend and persists sanitized fixtures and sessions. |
-| `"replay"` | Serves everything exclusively from saved fixtures/sessions with **zero** live network traffic. Throws `MockReplayMissError` (with closest-fixture diff hints) for HTTP misses and emits error/close for missing real-time sessions. |
-| `"auto"` | Replays existing fixtures/sessions when matched; transparently contacts the live backend and records missing ones. |
-| `"passthrough"` | Completely bypasses interception and passes native `fetch`, `XMLHttpRequest`, `WebSocket`, and `EventSource` straight through without interference. |
-| `"strict"` | Alias for `"replay"`. |
-
-Modes can also be switched at runtime using `harness.setMode("replay")` or `engine.setMode("record")`.
-
----
-
-## REST Support
-
-All v1.x and v2.x REST features work identically over both `fetch` and `XMLHttpRequest`:
-
-- **Deterministic Normalization**: Sorts query parameters and JSON keys, strips ignored params/fields/nested JSON paths (`$.items[*].id`, `$..nonce`), and supports opt-in `ignoreUuids`, `ignoreTimestamps`, `ignoreNonces`, `ignorePatterns`, `normalizeTrailingSlash`, and `exact: true`.
-- **Sequencing & Polling**: Repeated requests to the same endpoint replay in recording order (`pending` -> `processing` -> `completed`) with configurable exhaustion policies (`repeat-last`, `cycle`, `error`, `fallback`).
-- **Stateful Isolated Sessions**: Create independent replay sessions via `createSession("test-a")` or route per-request via `stateful.sessionHeader`.
-- **Named Scenarios**: Switch between `"default"`, `"empty"`, `"error"`, or custom scenarios via `setScenario("empty")` or `stateful.scenarioHeader`.
-- **Automatic Secret Sanitization**: Redacts Authorization headers, Bearer/Basic tokens, JWTs, API keys, passwords, cookies, and session IDs before persisting without ever mutating live requests or responses.
-
----
-
-## JSON-RPC 2.0 Support
-
-JSON-RPC 2.0 requests (`{ jsonrpc: "2.0", method, params?, id? }` and batch arrays) are detected automatically on any endpoint (e.g., `/rpc`).
-
-- **Method & Params Matching**: Multiple JSON-RPC methods sharing `POST /rpc` never collide. `params` are normalized using your matching rules (deep key sorting, `ignoreBodyFields`, `ignorePaths`, `ignoreUuids`, etc.).
-- **Dynamic Request IDs**: By default (`ignoreId: true`, `syncResponseId: true`), request `id`s are ignored during fixture matching and the replayed response's `id` is dynamically rewritten to match the incoming request's `id` (supporting numbers including `0`, strings, and `null`) without mutating the stored fixture.
-- **Notifications**: Requests omitting `id` are distinguished from regular calls and preserve `204 No Content` / empty responses cleanly.
-- **Errors**: JSON-RPC error objects (`{ jsonrpc: "2.0", error: { code, message, data }, id }`) are preserved verbatim with synced `id`.
-- **Batch Requests**: Supports exact batch recording & replay (including out-of-order server batch replies and mixed notifications) AND automatic batch synthesis from individually recorded method fixtures (`resolveBatchFromIndividual: true`).
-
-```js
-// Recorded with id: 1 -> replays cleanly with any dynamic id (e.g. "req-42")
 const res = await fetch("/rpc", {
   method: "POST",
   headers: { "Content-Type": "application/json" },
@@ -383,223 +185,99 @@ const res = await fetch("/rpc", {
     jsonrpc: "2.0",
     method: "getDeviceInfo",
     params: { unit: "tv-1" },
-    id: "req-42",
-  }),
+    id: "req-42"
+  })
 });
-// -> { jsonrpc: "2.0", result: { ... }, id: "req-42" }
+// Replays stored fixture with response.id synchronized to "req-42"
 ```
 
-To disable JSON-RPC detection or require strict ID matching:
+### GraphQL
 
-```js
-mockReplay({
-  protocols: {
-    jsonRpc: { enabled: true, ignoreId: false },
-  },
-});
-```
+GraphQL requests are detected via `POST` JSON, `POST` `Content-Type: application/graphql`, `GET` query params, batch arrays, and Apollo Persisted Queries (`extensions.persistedQuery`) using a built-in zero-dependency GraphQL lexer/parser:
 
----
+- Matches by `operationType`, `operationName`, normalized `variables`, and canonical query structure (for anonymous operations or `matchQuery: "always"`).
+- Ignores whitespace, indentation, optional commas, and `# comments` while preserving string literals and block strings.
+- Avoids misclassifying plain REST bodies such as `{ query: "books" }`.
 
-## GraphQL Support
-
-GraphQL queries, mutations, and batch operations are detected automatically via `POST` JSON (`{ query, operationName?, variables?, extensions? }`), `POST` `Content-Type: application/graphql`, `GET` query parameters (`?query=...&variables=...`), and Apollo Persisted Queries (`extensions.persistedQuery`).
-
-Plain REST search endpoints with `{ query: "books" }` are **not** misclassified as GraphQL because queries are validated with a built-in zero-dependency GraphQL lexer/parser.
-
-- **Operation Matching**: Matches by `operationType` (`query`, `mutation`, `subscription`), `operationName`, and normalized `variables` (`undefined`, `null`, and `{}` are normalized consistently).
-- **Formatting Insensitivity**: Whitespace, indentation, newlines, optional commas `,`, and `# comments` are ignored while string literals and block strings `"""..."""` are preserved verbatim.
-- **Anonymous Operations**: Anonymous queries such as `{ movies { id title } }` are canonicalized and differentiated cleanly so distinct anonymous operations never collide.
-- **Batch Operations**: Supports both direct batch fixtures and fallback composition from individually recorded operations.
-- **Response Fidelity**: Preserves `{ data }`, `{ data, errors }`, `{ errors }`, and `extensions` structures.
-
-```js
+```ts
 const res = await fetch("/graphql", {
   method: "POST",
   headers: { "Content-Type": "application/json" },
   body: JSON.stringify({
     query: `
-      # comments & formatting are ignored
+      # comments and formatting differences are ignored
       query GetMovies($genre: String) {
         movies(genre: $genre) { id, title }
       }
     `,
-    variables: { genre: "sci-fi" },
-  }),
+    variables: { genre: "sci-fi" }
+  })
 });
 ```
 
----
+### WebSockets & Server-Sent Events (SSE)
 
-## WebSocket Support
+`installHarness()` automatically intercepts both `WebSocket` and `EventSource`. You can also install them individually:
 
-`installHarness()` and `installWebSocketHarness()` intercept `WebSocket` connections automatically.
+```ts
+import { installWebSocketHarness, installSSEHarness } from "mock-replay-harness/browser";
 
-- **Full Lifecycle Recording**: Captures `open`, outgoing `send`, incoming `message`, `error`, and `close` (including `code`, `reason`, `wasClean`, `initiator`, negotiated subprotocol, and `extensions`) with exact relative timestamps (`offsetMs`) and sequence numbers (`seq`).
-- **Text & Binary Frames**: Supports UTF-8 text as well as `ArrayBuffer`, `TypedArray`, and `Blob` frames (stored deterministically as base64 and restored according to `ws.binaryType`).
-- **Offline Replay**: Replays recorded connections with zero live WebSocket server required.
-- **Interactive Sync (`syncOutgoing: true`)**: Optionally waits for the client to call `ws.send(...)` before releasing subsequent server messages.
-- **Multiple Simultaneous Connections & Cleanup**: Each WebSocket instance gets its own isolated scheduler. Calling `ws.close()`, `harness.stopAllRealtime()`, or `harness.uninstall()` cancels every timer immediately with zero leaks.
-
-```js
-import { installWebSocketHarness } from "mock-replay-harness/browser";
-
-const uninstall = installWebSocketHarness({
+const uninstallWs = installWebSocketHarness({
   mode: "replay",
   realtimeSessions: recordedSessions,
   realtime: {
     timing: "accelerated",
     speed: 5,
-    websocket: { syncOutgoing: true },
-  },
+    websocket: { syncOutgoing: true }
+  }
 });
 
 const ws = new WebSocket("ws://localhost:8080/chat", ["chat.v1"]);
 ws.binaryType = "arraybuffer";
-ws.onmessage = (event) => console.log("Received:", event.data);
-```
+ws.onmessage = (event) => {
+  // Receives recorded text or decoded ArrayBuffer/Blob frames in exact sequence order
+  console.log(event.data);
+};
 
----
-
-## Server-Sent Events (SSE) Support
-
-`installHarness()` and `installSSEHarness()` intercept `EventSource` streams automatically.
-
-- **Named & Unnamed Events**: Captures default `onmessage` events AND custom named SSE events (`event: stock-tick` registered via `addEventListener("stock-tick", ...)`).
-- **Metadata Preservation**: Preserves `type`, `lastEventId`, `data`, `origin`, and strict event order.
-- **Reconnection Lifecycle**: Captures `error` -> `reconnect` -> `open` transitions and replays `readyState` (`OPEN -> CONNECTING -> OPEN`) deterministically.
-- **Long-Running Streams**: Calling `es.close()` or `harness.uninstall()` stops scheduled events immediately with zero hanging timers.
-
-```js
-import { installSSEHarness } from "mock-replay-harness/browser";
-
-const uninstall = installSSEHarness({
+const uninstallSse = installSSEHarness({
   mode: "replay",
   realtimeSessions: recordedSessions,
-  realtime: { timing: "instant" },
+  realtime: { timing: "instant" }
 });
 
 const es = new EventSource("/api/events");
-es.onmessage = (ev) => console.log("Default:", ev.data, ev.lastEventId);
-es.addEventListener("stock-tick", (ev) => console.log("Tick:", ev.data));
+es.addEventListener("stock-tick", (ev) => {
+  console.log(ev.data, (ev as MessageEvent).lastEventId);
+});
+
+// Clean up timers and restore native globals
+uninstallWs();
+uninstallSse();
 ```
 
----
+### Time-Aware Replay Engine (`RealtimeScheduler`)
 
-## Time-Aware Replay Engine
+| Timing Mode          | Configuration                          | Behavior                                                                |
+| -------------------- | -------------------------------------- | ----------------------------------------------------------------------- |
+| Real-time            | `{ timing: "realtime", speed: 1 }`     | Preserves original recorded intervals between events.                   |
+| Accelerated / Slowed | `{ timing: "accelerated", speed: 10 }` | Scales intervals by `1 / speed` (`10` = 10x faster; `0.5` = 2x slower). |
+| Instant              | `{ timing: "instant" }`                | Dispatches events immediately in strict deterministic FIFO order.       |
+| Delay Capping        | `{ maxDelayMs: 250 }`                  | Caps long idle gaps between recorded events without altering ordering.  |
 
-Both WebSocket and SSE replay run on `RealtimeScheduler`, guaranteeing strict FIFO recorded order regardless of machine performance.
+```ts
+harness.setReplaySpeed(10);
 
-| Mode | Configuration | Behavior |
-| --- | --- | --- |
-| Real-time | `{ timing: "realtime", speed: 1 }` | Preserves original recorded intervals between messages. |
-| Accelerated / Slowed | `{ timing: "accelerated", speed: 10 }` | Scales intervals by `1 / speed` (`speed: 10` = 10× faster; `speed: 0.5` = 2× slower). |
-| Instant | `{ timing: "instant" }` (or `speed: 0` / `Infinity`) | Delivers all events immediately in strict deterministic order for fast tests. |
-| Capped Delay | `{ maxDelayMs: 250 }` | Caps long idle gaps between recorded messages without altering order. |
-
-Runtime & test playback controls:
-
-```js
-// Change playback speed globally for active and future connections
-harness.setReplaySpeed(10); // or harness.setReplaySpeed(Infinity) for instant
-
-// Inspect or control an active connection's scheduler directly
-const [conn] = harness.getActiveConnections();
-conn.scheduler.pause();
-conn.scheduler.step();         // Dispatch exactly one event
-conn.scheduler.advanceBy(500); // Advance virtual clock deterministically by 500ms
-conn.scheduler.resume();
-conn.scheduler.stop();         // Cancel all timers immediately
-
-// Stop or reset all real-time connections
-harness.stopAllRealtime();
-harness.resetRealtime();
+const [connection] = harness.getActiveConnections();
+connection.scheduler?.pause();
+connection.scheduler?.step();
+connection.scheduler?.advanceBy(500);
+connection.scheduler?.resume();
+connection.scheduler?.stop();
 ```
 
----
+### Custom Matchers & Matching Rules
 
-## Fixture Structure
-
-Fixtures are written atomically to JSON (`schemaVersion: 1`) with full backward compatibility for v1/v2 files. Real-time sessions are stored cleanly under `realtimeSessions` when present.
-
-```json
-{
-  "schemaVersion": 1,
-  "updatedAt": "2026-12-19T07:00:00.000Z",
-  "fixtures": [
-    {
-      "signature": "GET::/api/users::null",
-      "recordedAt": "2026-12-19T07:00:00.000Z",
-      "durationMs": 14,
-      "sequenceIndex": 0,
-      "order": 0,
-      "request": { "method": "GET", "url": "/api/users", "headers": {}, "body": null },
-      "response": { "status": 200, "statusText": "OK", "headers": {}, "body": { "users": [] } }
-    },
-    {
-      "signature": "JSONRPC::POST::/rpc::getDeviceInfo::{\"unit\":\"tv-1\"}",
-      "protocol": "json-rpc",
-      "protocolMeta": { "protocol": "json-rpc", "isBatch": false, "rpcMethod": "getDeviceInfo", "notification": false },
-      "recordedAt": "2026-12-19T07:00:01.000Z",
-      "sequenceIndex": 0,
-      "request": {
-        "method": "POST",
-        "url": "/rpc",
-        "headers": { "content-type": "application/json" },
-        "body": { "jsonrpc": "2.0", "method": "getDeviceInfo", "params": { "unit": "tv-1" }, "id": 1 }
-      },
-      "response": {
-        "status": 200,
-        "statusText": "OK",
-        "headers": { "content-type": "application/json" },
-        "body": { "jsonrpc": "2.0", "result": { "model": "Cinema-4K" }, "id": 1 }
-      }
-    },
-    {
-      "signature": "GRAPHQL::POST::/graphql::query::GetMovies::{\"genre\":\"sci-fi\"}",
-      "protocol": "graphql",
-      "protocolMeta": { "protocol": "graphql", "isBatch": false, "operationType": "query", "operationName": "GetMovies", "anonymous": false },
-      "recordedAt": "2026-12-19T07:00:02.000Z",
-      "sequenceIndex": 0,
-      "request": {
-        "method": "POST",
-        "url": "/graphql",
-        "headers": { "content-type": "application/json" },
-        "body": { "query": "query GetMovies($genre: String) { movies(genre: $genre) { id title } }", "variables": { "genre": "sci-fi" } }
-      },
-      "response": {
-        "status": 200,
-        "statusText": "OK",
-        "headers": { "content-type": "application/json" },
-        "body": { "data": { "movies": [{ "id": "1", "title": "Arrival" }] } }
-      }
-    }
-  ],
-  "realtimeSessions": [
-    {
-      "id": "ws-1",
-      "kind": "websocket",
-      "signature": "WS::ws://localhost:8080/chat",
-      "url": "ws://localhost:8080/chat",
-      "recordedAt": "2026-12-19T07:00:03.000Z",
-      "durationMs": 420,
-      "sequenceIndex": 0,
-      "metadata": { "protocols": ["chat.v1"], "negotiatedProtocol": "chat.v1", "eventCount": 3 },
-      "events": [
-        { "seq": 0, "type": "open", "offsetMs": 5, "protocol": "chat.v1" },
-        { "seq": 1, "type": "message", "direction": "incoming", "offsetMs": 30, "dataType": "text", "data": "{\"msg\":\"welcome\"}" },
-        { "seq": 2, "type": "close", "offsetMs": 420, "code": 1000, "reason": "done", "wasClean": true, "initiator": "client" }
-      ]
-    }
-  ]
-}
-```
-
----
-
-## Custom Matchers & Rules
-
-Extend the modular matching engine with custom protocol matchers (`protocols.custom` / `engine.registerProtocol()`) or request normalization rules (`matching.rules`):
+Extend matching with custom normalization rules (`matching.rules`) or domain-specific protocol matchers (`protocols.custom` / `engine.registerProtocol()`):
 
 ```ts
 import { MockReplayEngine, type CustomProtocolMatcher } from "mock-replay-harness";
@@ -611,8 +289,8 @@ const trpcMatcher: CustomProtocolMatcher = {
     `TRPC::${req.url.split("/trpc/")[1]}::${JSON.stringify(req.body ?? null)}`,
   formatLabel: (req) => `tRPC: ${req.url.split("/trpc/")[1]}`,
   explainDiff: (incoming, candidate) => [
-    `diff between ${incoming.url} and ${candidate.request.url}`,
-  ],
+    `diff between ${incoming.url} and ${candidate.request.url}`
+  ]
 };
 
 const engine = new MockReplayEngine({
@@ -621,118 +299,409 @@ const engine = new MockReplayEngine({
     rules: [
       {
         match: (req) => /\/v\d+\//.test(req.url),
-        transform: (req) => ({ ...req, url: req.url.replace(/\/v\d+\//, "/vN/") }),
-      },
-    ],
+        transform: (req) => ({ ...req, url: req.url.replace(/\/v\d+\//, "/vN/") })
+      }
+    ]
   },
   protocols: {
-    custom: [trpcMatcher],
-  },
+    custom: [trpcMatcher]
+  }
 });
 ```
 
----
-
-## CLI Reference
-
-```bash
-# Interactive setup (detects Vite, creates ./fixtures & sample config without overwriting files)
-npx mock-replay-harness init
-npx mock-replay-harness init --yes --mode auto --fixtures-dir ./fixtures
-
-# Inspect HTTP fixtures (REST/JSON-RPC/GraphQL) & real-time sessions (WS/SSE)
-npx mock-replay-harness inspect [fixture-file]
-
-# Summary statistics broken down by protocol, HTTP method, status, and real-time events
-npx mock-replay-harness stats [fixture-file]
-
-# Validate fixture JSON structure and real-time sessions
-npx mock-replay-harness validate [fixture-file]
-
-# Clear all fixtures and real-time sessions
-npx mock-replay-harness clear [fixture-file]
-
-# Seed a contract-first fixture or import an OpenAPI 3.x / Swagger 2.0 spec
-npx mock-replay-harness seed GET /api/users --body '{"users":[]}' --scenario empty
-npx mock-replay-harness import-openapi ./openapi.json --file fixtures/mock-replay-session.json
-```
-
----
-
-## Error Handling & Troubleshooting
-
-All custom error classes preserve `instanceof` checks across ESM/CommonJS and include structured diagnostic properties:
-
-| Error Class | Code | When Thrown | Key Properties |
-| --- | --- | --- | --- |
-| `MockReplayConfigError` | `MOCK_REPLAY_CONFIG_ERROR` | Invalid option value passed to `normalizeConfig()`, `MockReplayEngine`, `mockReplay()`, or `installHarness()`. | `field` |
-| `MockReplayMissError` | `MOCK_REPLAY_MISS` | Unmatched HTTP request in `"replay"` or `"strict"` mode. | `signature`, `method`, `url`, `protocol`, `sessionId`, `occurrence`, `diagnostics` |
-| `MockReplaySequenceExhaustedError` | `MOCK_REPLAY_SEQUENCE_EXHAUSTED` | Sequenced endpoint exhausted when `sequencing.onExhausted === "error"`. | `signature`, `method`, `url`, `protocol`, `sessionId`, `occurrence`, `total`, `diagnostics` |
-| `MockReplayFixtureError` | `MOCK_REPLAY_FIXTURE_ERROR` | Corrupted JSON, invalid fixture schema, or invalid store path in `FixtureStore`. | `filePath`, `cause` |
+### Stateful Sessions, Sequencing & Named Scenarios
 
 ```ts
-import { MockReplayMissError, MockReplayConfigError } from "mock-replay-harness";
+const sessionA = harness.createSession("user-a");
+const sessionB = harness.createSession("user-b");
 
-try {
-  await fetch("/api/orders");
-} catch (err) {
-  if (err instanceof MockReplayMissError) {
-    console.error("Missed signature:", err.signature);
-    console.error("Closest recorded fixtures:", err.diagnostics?.closestMatches);
-  } else if (err instanceof MockReplayConfigError) {
-    console.error("Invalid config field:", err.field);
-  }
-}
+// Independent polling cursors per session
+sessionA.findMatch({ method: "GET", url: "/api/jobs/123/status" });
+sessionB.findMatch({ method: "GET", url: "/api/jobs/123/status" });
+
+// Switch active scenario at runtime ("default", "empty", "error", etc.)
+harness.setScenario("empty");
 ```
-
-### Common Issues
-
-- **Replay miss (`MockReplayMissError`)**: Read the error's diagnostic diff lines — they show the closest recorded fixtures and exact reason (different query params, different JSON-RPC method/params, different GraphQL variables, or different active scenario). You can also call `harness.explainMiss(req)` programmatically.
-- **Corrupted fixture file (`MockReplayFixtureError`)**: Run `npx mock-replay-harness validate <file>` to pinpoint malformed JSON or `npx mock-replay-harness clear <file>` to reset cleanly.
-- **Vite HMR WebSocket interrupted**: The Vite plugin automatically excludes `"vite-hmr"` subprotocols from interception. If you use a custom `include`/`exclude`, keep `realtime.websocket.excludeProtocols: ["vite-hmr"]`.
-- **Tests hanging after real-time replay**: Always call `harness.uninstall()` (or `ws.close()` / `es.close()`) in `afterEach()`. `uninstall()` cancels all active timers and restores native browser/Node globals.
-- **Named SSE events not captured during recording**: Ensure you attach listeners via `es.addEventListener("custom-event", handler)` on the harnessed `EventSource` instance; the interceptor automatically mirrors custom event types onto the native stream.
-- **TypeScript `moduleResolution`**: Use `"moduleResolution": "NodeNext"`, `"Node16"`, or `"Bundler"` in `tsconfig.json` for full subpath export resolution (`mock-replay-harness/browser`, `mock-replay-harness/server`, `mock-replay-harness/vite`, `mock-replay-harness/core`).
 
 ---
 
-## Migration Guides
+## TypeScript Support
 
-See [`MIGRATION.md`](./MIGRATION.md) for full upgrade instructions covering **v1.x -> v2.0.0**, **v2.x -> v3.0.0**, **v3.0.0 -> v4.0.0**, and **v4.0.x -> v4.1.0**. All existing v1–v4 fixtures and configurations remain backward compatible.
+`mock-replay-harness` is authored in strict TypeScript (`strict: true`) and ships dual **ESM + CommonJS** packages with bundled `.d.ts` declarations, `.d.ts.map` declaration maps, and `.js.map` source maps.
+
+### ESM & CommonJS Imports
+
+```ts
+// ESM (TypeScript / Node ESM / Vite / Bundlers)
+import {
+  MockReplayEngine,
+  mockReplay,
+  isFixtureFileSchema,
+  type MockReplayEngineOptions
+} from "mock-replay-harness";
+import { installHarness } from "mock-replay-harness/browser";
+import { installServerHarness } from "mock-replay-harness/server";
+```
+
+```js
+// CommonJS (Node.js require)
+const { MockReplayEngine, mockReplay } = require("mock-replay-harness");
+const { installServerHarness } = require("mock-replay-harness/server");
+```
+
+### Generics & Runtime Type Guards
+
+```ts
+import {
+  MockReplayEngine,
+  isFixtureFileSchema,
+  type MockReplayEngineOptions
+} from "mock-replay-harness";
+
+interface UsersResponse {
+  users: Array<{ id: number; name: string }>;
+}
+
+const options: MockReplayEngineOptions = {
+  mode: "replay",
+  matching: { ignoreQueryParams: ["_t"], ignoreUuids: true }
+};
+
+const engine = new MockReplayEngine(options);
+const raw: unknown = JSON.parse(serializedFixtureJson);
+
+if (isFixtureFileSchema(raw)) {
+  engine.loadFixtures(raw);
+}
+
+if (engine.hasFixture({ method: "GET", url: "/api/users" })) {
+  const match = engine.findMatch<UsersResponse>({ method: "GET", url: "/api/users" });
+  console.log(match.entry?.response.body.users);
+}
+
+const snapshot = engine.exportFixtures();
+```
+
+> **TypeScript `tsconfig.json` note**: Use `"moduleResolution": "NodeNext"`, `"Node16"`, or `"Bundler"` to resolve all subpath exports (`mock-replay-harness/browser`, `mock-replay-harness/server`, `mock-replay-harness/vite`, `mock-replay-harness/core`).
 
 ---
 
 ## API Reference
 
-### Entry Points (Dual ESM & CommonJS + `.d.ts`)
+### Package Entry Points
 
-- `mock-replay-harness` — Full package (Vite plugin `mockReplay`, Core, Browser, Server, types, type guards, error classes).
-- `mock-replay-harness/vite` — `mockReplay`, `mockReplayVitePlugin`, `mockReplayHarness`, `FixtureStore`, `resolveFixtureFilePath`.
-- `mock-replay-harness/browser` — Browser-safe (zero Node built-ins): `installHarness`, `installFetchHarness`, `installXHRHarness`, `installWebSocketHarness`, `installSSEHarness`, `MockReplayEngine`, `RealtimeScheduler`, protocol matchers, sanitizer, type guards, error classes.
-- `mock-replay-harness/server` — `installServerHarness` (Node.js / Next.js SSR).
-- `mock-replay-harness/core` — `MockReplayEngine`, `FixtureStore`, `createRequestMatcher`, `createProtocolRegistry`, `RealtimeScheduler`, `RealtimeSessionManager`, `createSSEParser`, `formatSSEEvent`, `createSanitizer`, `createLogger`, `createSeedFixture`, `generateFixturesFromOpenApi`, `normalizeConfig`, `resolveMode`, `isFixtureEntry`, `isFixtureFileSchema`, `isRealtimeSessionRecord`, error classes.
+| Entry Point                   | Target Environment                                     | Primary Exports                                                                                                                                                                                                                                                                                                                                                                      |
+| ----------------------------- | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `mock-replay-harness`         | Node.js / Full (browser condition maps to `./browser`) | `mockReplay`, `MockReplayEngine`, `FixtureStore`, `installHarness`, `installServerHarness`, type guards, error classes, all types                                                                                                                                                                                                                                                    |
+| `mock-replay-harness/browser` | Browser-safe (0 Node built-ins)                        | `installHarness`, `installFetchHarness`, `installXHRHarness`, `installWebSocketHarness`, `installSSEHarness`, `MockReplayEngine`, `RealtimeScheduler`, protocol matchers, sanitizer, error classes                                                                                                                                                                                   |
+| `mock-replay-harness/vite`    | Node.js (Vite dev server)                              | `mockReplay`, `mockReplayVitePlugin`, `mockReplayHarness`, `FixtureStore`, `resolveFixtureFilePath`                                                                                                                                                                                                                                                                                  |
+| `mock-replay-harness/server`  | Node.js / Next.js SSR                                  | `installServerHarness`, `ServerHarnessController`                                                                                                                                                                                                                                                                                                                                    |
+| `mock-replay-harness/core`    | Core engine & utilities                                | `MockReplayEngine`, `FixtureStore`, `createRequestMatcher`, `createProtocolRegistry`, `RealtimeScheduler`, `RealtimeSessionManager`, `createSSEParser`, `formatSSEEvent`, `createSanitizer`, `createLogger`, `createSeedFixture`, `generateFixturesFromOpenApi`, `normalizeConfig`, `resolveMode`, `isFixtureEntry`, `isFixtureFileSchema`, `isRealtimeSessionRecord`, error classes |
 
-### Controller Methods (`installHarness` / `installServerHarness`)
+### Harness Controller Methods (`installHarness` / `installServerHarness`)
 
-- Lifecycle: `uninstall()`, `getMode()`, `setMode(mode)`, `getStats()`, `resetStats()`
-- Fixtures: `getFixtures(opts)`, `getFixtureSequence(sig, opts)`, `hasFixture(req, opts)`, `exportFixtures()`, `loadFixtures(fixtures)`, `clearFixtures()`
-- Sessions & Scenarios: `createSession(id)`, `getSession(id)`, `setActiveSession(id)`, `resetSession(id)`, `resetSequence(sig, id)`, `resetAllSessions()`, `deleteSession(id)`, `getSessionHistory(id)`, `getScenario()`, `setScenario(name)`, `listScenarios()`
-- Multi-Protocol: `registerProtocol(matcher)`, `listProtocols()`, `detectProtocol(req)`, `explainMiss(req, opts)`
-- Real-Time: `loadRealtimeSessions(sessions)`, `getRealtimeSessions(opts)`, `clearRealtimeSessions()`, `getActiveConnections()`, `stopAllRealtime()`, `resetRealtime()`, `setReplaySpeed(speed)`, `getRealtimeStats()`
+| Category                | Methods                                                                                                                                                                                                                                                                                                                                      |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Lifecycle & Mode        | `uninstall()`, `getMode()`, `setMode(mode)`, `getStats()`, `resetStats()`, `reloadFixtures()` (server)                                                                                                                                                                                                                                       |
+| Fixtures                | `getFixtures(opts)`, `getFixtureSequence(sig, opts)` (browser), `hasFixture(req, opts)`, `exportFixtures()`, `loadFixtures(fixtures)` (browser), `clearFixtures()` (browser)                                                                                                                                                                 |
+| Sessions & Scenarios    | `createSession(id, opts)`, `getSession(id)`, `getActiveSession()`, `getActiveSessionId()`, `setActiveSession(id)`, `listSessions()` (browser), `resetSession(id)`, `resetSequence(sig, id)`, `resetAllSessions()` (browser), `deleteSession(id)` (browser), `getSessionHistory(id)`, `getScenario()`, `setScenario(name)`, `listScenarios()` |
+| Protocols & Diagnostics | `registerProtocol(matcher)`, `listProtocols()`, `detectProtocol(req)`, `explainMiss(req, opts)`                                                                                                                                                                                                                                              |
+| Real-Time (WS & SSE)    | `loadRealtimeSessions(sessions)`, `getRealtimeSessions(opts)`, `clearRealtimeSessions()`, `getActiveConnections()`, `stopAllRealtime()`, `resetRealtime()`, `setReplaySpeed(speed)`, `getRealtimeStats()`                                                                                                                                    |
+
+### CLI Commands (`npx mock-replay-harness <command>`)
+
+| Command                             | Description                                                                                          |
+| ----------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `init [options]`                    | Interactive setup (`--mode`, `--fixtures-dir`, `--dir`, `--yes`, `--force`)                          |
+| `inspect [file]`                    | List recorded HTTP fixtures and real-time sessions                                                   |
+| `stats [file]`                      | Display breakdown by protocol, HTTP method, status code, scenarios, and real-time events             |
+| `validate [file]`                   | Validate fixture file JSON structure, entries, and real-time sessions                                |
+| `clear [file]`                      | Clear all HTTP fixtures and real-time sessions from a fixture file                                   |
+| `seed <METHOD> <URL> [options]`     | Seed a sanitized fixture (`--file`, `--body`, `--req-body`, `--status`, `--scenario`, `--append`)    |
+| `import-openapi <spec> [options]`   | Generate seeded fixtures from OpenAPI 3.x / Swagger 2.0 JSON (`--file`, `--scenario`, `--no-errors`) |
+| `--version` / `-v`, `--help` / `-h` | Display package version or CLI usage                                                                 |
 
 ---
 
-## Real-World Examples
+## Configuration Options
 
-All examples are automated and verified in the test suite:
+All options are validated eagerly via `normalizeConfig()` and throw `MockReplayConfigError` on invalid values.
 
-- [`examples/multi-protocol-and-realtime/`](./examples/multi-protocol-and-realtime/README.md) — Runnable REST + JSON-RPC 2.0 + GraphQL + Real-Time replay workflow.
-- [`examples/custom-matchers/`](./examples/custom-matchers/README.md) — Runnable custom protocol matcher and custom matching rules.
-- [`examples/nextjs-app-router/`](./examples/nextjs-app-router/README.md) — Next.js App Router server-side replay with `instrumentation.js`.
-- [`demo/`](./demo/README.md) — Interactive Vite + Node demo application.
+### Core & Plugin Options
+
+| Option                | Type                                                          | Default                                                                           | Description                                                                   |
+| --------------------- | ------------------------------------------------------------- | --------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| `mode`                | `"auto" \| "record" \| "replay" \| "passthrough" \| "strict"` | `"auto"` (`mockReplay`), `"replay"` (`MockReplayEngine` / `installServerHarness`) | Operating mode                                                                |
+| `fixturesDir`         | `string`                                                      | `undefined`                                                                       | Directory for persisting and loading fixture files (sorted deterministically) |
+| `fixtureFile`         | `string`                                                      | `"fixtures/mock-replay-session.json"`                                             | Explicit single fixture file path                                             |
+| `include` / `exclude` | `(string \| RegExp)[]`                                        | `undefined`                                                                       | URL allowlist / denylist patterns                                             |
+| `replayDelayMs`       | `number`                                                      | `0`                                                                               | Optional artificial delay (ms) for HTTP replays                               |
+| `silent`              | `boolean`                                                     | `false`                                                                           | Suppress terminal banner and event logs                                       |
+| `endpoint` (Vite)     | `string`                                                      | `"/__mock_replay"`                                                                | Internal Vite middleware base route                                           |
+| `autoInstall` (Vite)  | `boolean`                                                     | `true`                                                                            | Automatically inject browser harness script tag into `index.html`             |
+
+### Subsystem Options
+
+| Section        | Key Options & Defaults                                                                                                                                                                                                                                                                                                          |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `protocols`    | `rest: true`, `jsonRpc: { enabled: true, ignoreId: true, syncResponseId: true, resolveBatchFromIndividual: true }`, `graphql: { enabled: true, matchQuery: "anonymous-only", ignoreFormatting: true, resolveBatchFromIndividual: true }`, `custom: []`                                                                          |
+| `realtime`     | `enabled: true`, `timing: "realtime"`, `speed: 1`, `maxDelayMs: null`, `websocket: { enabled: true, recordBinary: true, syncOutgoing: false, excludeProtocols: ["vite-hmr"] }`, `sse: { enabled: true, recordReconnects: true }`                                                                                                |
+| `matching`     | `exact: false`, `ignoreQueryParams: ["_t", "timestamp"]`, `ignoreBodyFields: ["timestamp", "_t"]`, `ignoreHeaders: []`, `matchHeaders: []`, `ignorePaths: []`, `ignoreUuids: false`, `ignoreTimestamps: false`, `ignoreNonces: false`, `normalizeTrailingSlash: false`, `ignorePatterns: []`, `rules: []`, `customMatchers: []` |
+| `sequencing`   | `enabled: true`, `onExhausted: "repeat-last"` (`"repeat-last" \| "cycle" \| "error" \| "fallback"`), `fallbackResponse: null`                                                                                                                                                                                                   |
+| `stateful`     | `enabled: true`, `isolateSessions: true`, `recordHistory: true`, `defaultSessionId: "default"`, `sessionHeader: null`, `scenario: "default"`, `scenarioHeader: null`                                                                                                                                                            |
+| `sanitization` | `enabled: true`, `replacement: "[REDACTED]"`, `fields: []`, `headers: []`, `paths: []`, `patterns: []`, `detectBuiltInPatterns: true`                                                                                                                                                                                           |
+| `logging`      | `enabled: false` (engine) / `true` (Vite), `level: "info"` (`"silent" \| "error" \| "warn" \| "info" \| "debug"`), `writer`                                                                                                                                                                                                     |
+
+### Environment Variables
+
+| Variable                                             | Purpose                                                                     |
+| ---------------------------------------------------- | --------------------------------------------------------------------------- |
+| `MOCK_REPLAY_MODE` / `VITE_MOCK_REPLAY_MODE`         | Mode used when `options.mode` is omitted                                    |
+| `MOCK_REPLAY_SCENARIO` / `VITE_MOCK_REPLAY_SCENARIO` | Active named scenario                                                       |
+| `MOCK_REPLAY_FIXTURES_DIR`                           | Default fixtures directory when `fixturesDir` and `fixtureFile` are omitted |
+| `MOCK_REPLAY_SPEED` / `VITE_MOCK_REPLAY_SPEED`       | Real-time playback speed (`instant` or positive number)                     |
+
+---
+
+## Practical Examples
+
+All runnable examples are verified automatically by `tests/examples.test.ts`:
+
+| Example                                                                                     | Description                                                                                     | Run Command                                                 |
+| ------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| [`examples/multi-protocol-and-realtime/`](./examples/multi-protocol-and-realtime/README.md) | REST, JSON-RPC 2.0, GraphQL, and `RealtimeScheduler` offline replay                             | `node examples/multi-protocol-and-realtime/run-example.mjs` |
+| [`examples/custom-matchers/`](./examples/custom-matchers/README.md)                         | Custom matching rules and domain protocol matcher (`action-rpc`)                                | `node examples/custom-matchers/run-example.mjs`             |
+| [`examples/nextjs-app-router/`](./examples/nextjs-app-router/README.md)                     | Next.js App Router server-side replay via `instrumentation.js`                                  | See example README                                          |
+| [`demo/`](./demo/README.md)                                                                 | Interactive Vite + Node demo covering Fetch, XHR, matching, polling, sessions, and sanitization | `cd demo && npm install && npm run dev:replay`              |
+
+### Fixture File Schema (`schemaVersion: 1`)
+
+```json
+{
+  "schemaVersion": 1,
+  "updatedAt": "2026-12-21T00:00:00.000Z",
+  "fixtures": [
+    {
+      "signature": "GET::/api/users::null",
+      "recordedAt": "2026-12-21T00:00:00.000Z",
+      "sequenceIndex": 0,
+      "order": 0,
+      "request": { "method": "GET", "url": "/api/users", "headers": {}, "body": null },
+      "response": { "status": 200, "statusText": "OK", "headers": {}, "body": { "users": [] } }
+    }
+  ],
+  "realtimeSessions": [
+    {
+      "id": "ws-1",
+      "kind": "websocket",
+      "signature": "WS::ws://localhost:8080/chat",
+      "url": "ws://localhost:8080/chat",
+      "events": [
+        { "seq": 0, "type": "open", "offsetMs": 0 },
+        {
+          "seq": 1,
+          "type": "message",
+          "direction": "incoming",
+          "offsetMs": 25,
+          "dataType": "text",
+          "data": "{\"msg\":\"welcome\"}"
+        }
+      ]
+    }
+  ]
+}
+```
+
+---
+
+## Error Handling
+
+All custom error classes preserve `instanceof` checks across ESM and CommonJS boundaries and expose stable `code` and diagnostic fields:
+
+| Error Class                        | Code                             | When Thrown                                                                                       | Key Properties                                                                              |
+| ---------------------------------- | -------------------------------- | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `MockReplayConfigError`            | `MOCK_REPLAY_CONFIG_ERROR`       | Invalid option passed to `normalizeConfig`, `MockReplayEngine`, `mockReplay`, or `installHarness` | `field`                                                                                     |
+| `MockReplayMissError`              | `MOCK_REPLAY_MISS`               | Unmatched HTTP request in `"replay"` or `"strict"` mode                                           | `signature`, `method`, `url`, `protocol`, `sessionId`, `occurrence`, `diagnostics`          |
+| `MockReplaySequenceExhaustedError` | `MOCK_REPLAY_SEQUENCE_EXHAUSTED` | Sequenced endpoint exhausted with `sequencing.onExhausted: "error"`                               | `signature`, `method`, `url`, `protocol`, `sessionId`, `occurrence`, `total`, `diagnostics` |
+| `MockReplayFixtureError`           | `MOCK_REPLAY_FIXTURE_ERROR`      | Corrupted JSON, invalid fixture schema, or invalid path in `FixtureStore`                         | `filePath`, `cause`                                                                         |
+
+```ts
+import { MockReplayConfigError, MockReplayMissError } from "mock-replay-harness";
+
+try {
+  await fetch("/api/orders");
+} catch (error) {
+  if (error instanceof MockReplayMissError) {
+    console.error("Missed signature:", error.signature);
+    console.error("Closest fixtures:", error.diagnostics?.closestMatches);
+  } else if (error instanceof MockReplayConfigError) {
+    console.error("Invalid config option:", error.field);
+  }
+}
+```
+
+### Troubleshooting Tips
+
+- **Unexpected replay miss**: Inspect `error.diagnostics` or call `harness.explainMiss(req)` to see closest recorded fixtures and exact diff reasons (query params, variables, headers, or active scenario).
+- **Corrupted fixture file**: Run `npx mock-replay-harness validate <file>` to pinpoint invalid JSON or `npx mock-replay-harness clear <file>` to reset.
+- **Vite HMR interrupted**: Keep `"vite-hmr"` in `realtime.websocket.excludeProtocols` (added automatically by `mockReplay()`).
+- **Hanging tests with real-time streams**: Always call `harness.uninstall()` or `harness.stopAllRealtime()` in `afterEach()` so scheduled timers are cancelled immediately.
+
+---
+
+## Testing
+
+### Testing Applications With Mock & Replay Harness
+
+```ts
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { installHarness, type BrowserHarnessController } from "mock-replay-harness/browser";
+import fixtures from "./fixtures/mock-replay-session.json";
+
+describe("Users screen", () => {
+  let harness: BrowserHarnessController;
+
+  beforeEach(() => {
+    harness = installHarness({
+      mode: "replay",
+      fixtures,
+      realtime: { timing: "instant" }
+    });
+  });
+
+  afterEach(() => {
+    harness.resetSession();
+    harness.resetRealtime();
+    harness.uninstall();
+  });
+
+  it("renders recorded users completely offline", async () => {
+    const res = await fetch("/api/users");
+    expect(res.status).toBe(200);
+  });
+});
+```
+
+### Running the Library Test Suite
+
+This repository enforces **100% Statements, 100% Branches, 100% Functions, and 100% Lines** test coverage across every source file in `src/` with zero coverage-ignore directives:
+
+```bash
+npm run test:unit        # Fast unit tests
+npm run test:integration # Local HTTP, Vite, WebSocket, and SSE integration tests
+npm run test:coverage    # Full test suite with 100% V8 coverage enforcement
+npm run test:vite-compat # Standalone Vite compatibility smoke test
+```
+
+---
+
+## Development Setup
+
+```bash
+git clone https://github.com/M7moudMostafa/mock-replay-harness.git
+cd mock-replay-harness
+npm ci
+npm run build
+npm run validate
+```
+
+### Automated Quality Tooling
+
+- **Prettier** (`.prettierrc.json`, `.prettierignore`) enforces consistent formatting across TypeScript, JavaScript, JSON, YAML, and Markdown.
+- **ESLint v9** (`eslint.config.js`) enforces TypeScript-aware linting, browser-safe module boundaries (`no-restricted-imports` for `node:*`), no coverage-ignore pragmas, and conflict-free Prettier integration.
+- **EditorConfig** (`.editorconfig`) standardizes UTF-8, LF line endings, 2-space indentation, and trailing newline behavior across editors.
+- **Husky + lint-staged + Commitlint** (`.husky/`, `commitlint.config.js`) automatically run staged lint/format checks on `pre-commit`, validate Conventional Commits on `commit-msg`, and run typecheck, lint, format check, build, and tests on `pre-push`.
+
+---
+
+## Available npm Scripts
+
+| Script                     | Purpose                                                                                                      |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `npm run clean`            | Remove `dist/` and `coverage/` build artifacts                                                               |
+| `npm run dev`              | Watch-compile TypeScript ESM outputs and declarations (`tsc -p tsconfig.build.json --watch`)                 |
+| `npm run build`            | Build dual ESM (`dist/esm`) and CommonJS (`dist/cjs`) outputs with `.d.ts` declarations and source maps      |
+| `npm run typecheck`        | Run strict TypeScript type-checking (`tsc --noEmit`)                                                         |
+| `npm run lint`             | Run ESLint across source, tests, scripts, examples, and demo files                                           |
+| `npm run lint:fix`         | Run ESLint with automatic fixes                                                                              |
+| `npm run format`           | Format repository files with Prettier                                                                        |
+| `npm run format:check`     | Verify Prettier formatting without modifying files                                                           |
+| `npm run test`             | Run the full Vitest test suite                                                                               |
+| `npm run test:watch`       | Run Vitest in interactive watch mode                                                                         |
+| `npm run test:unit`        | Run unit tests only                                                                                          |
+| `npm run test:integration` | Run Vite, real-time WS/SSE, and multi-protocol E2E integration tests                                         |
+| `npm run test:coverage`    | Run full test suite and enforce 100% coverage thresholds                                                     |
+| `npm run test:vite-compat` | Run standalone Vite 4/5/6 compatibility smoke test                                                           |
+| `npm run build:check`      | Verify zero runtime deps, dual ESM/CJS exports, browser bundle, CLI binary, and tarball contents             |
+| `npm run pack:check`       | Preview `npm pack --dry-run` published file list                                                             |
+| `npm run validate`         | Run complete local validation (`format:check`, `lint`, `typecheck`, `build`, `build:check`, `test:coverage`) |
+| `npm run verify`           | Alias for `npm run validate`                                                                                 |
+
+---
+
+## Browser and Runtime Compatibility
+
+| Environment          | Supported Versions                                              | Notes                                                                                  |
+| -------------------- | --------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| Node.js              | `>= 18.0.0` (CI-verified: 18, 20, 22, 24)                       | Full ESM and CommonJS support                                                          |
+| Vite (optional peer) | `>= 4.0.0` (CI-verified: 4, 5, 6)                               | `mockReplay()` plugin with automatic `vite-hmr` exclusion                              |
+| Modern Browsers      | ES2022+ (`fetch`, `XMLHttpRequest`, `WebSocket`, `EventSource`) | `mock-replay-harness/browser` bundles cleanly with zero Node.js built-ins              |
+| TypeScript           | `>= 5.0` (optional for consumers)                               | Bundled `.d.ts` + `.d.ts.map`; supports `NodeNext`, `Node16`, and `Bundler` resolution |
+
+---
+
+## Project Architecture
+
+```text
+src/
+├── index.ts                 # Full public API barrel
+├── cli.ts                   # Node.js CLI entry point
+├── core/
+│   ├── config.ts            # Option normalization & eager validation
+│   ├── engine.ts            # MockReplayEngine orchestration
+│   ├── matcher.ts           # Request matching & miss diagnostics
+│   ├── normalize.ts         # Deterministic URL/header/JSON normalization
+│   ├── sanitizer.ts         # Secret & token redaction
+│   ├── scrubber.ts          # Legacy v1 object scrubbing helper
+│   ├── seeder.ts            # Contract-first fixture seeding & OpenAPI import
+│   ├── session.ts           # Isolated stateful sessions & sequencing cursors
+│   ├── shared.ts            # Shared deep clone, JSON-path, regex & body helpers
+│   ├── store.ts             # Atomic Node.js JSON fixture persistence
+│   ├── logger.ts            # Structured developer logs & startup banner
+│   ├── types.ts             # TypeScript interfaces, type guards & error classes
+│   ├── protocols/           # REST, JSON-RPC 2.0, GraphQL & ProtocolRegistry
+│   └── realtime/            # RealtimeScheduler, RealtimeSessionManager, SSE parser, binary codec
+├── browser/                 # Browser-safe Fetch, XHR, WebSocket, SSE interceptors & event registry
+├── server/                  # Node.js / Next.js SSR harness
+└── vite/                    # Vite dev-server plugin & middleware
+```
+
+---
+
+## Contributing
+
+Contributions are welcome. Please read [`CONTRIBUTING.md`](./CONTRIBUTING.md) for the full workflow, branch naming, Conventional Commits specification, and 100% coverage testing requirements.
+
+- For AI coding agents working in this repository, follow [`AGENTS.md`](./AGENTS.md).
+- For usage questions or ideas, use [GitHub Discussions](https://github.com/M7moudMostafa/mock-replay-harness/discussions).
+- For reproducible bugs or scoped feature requests, open a [GitHub Issue](https://github.com/M7moudMostafa/mock-replay-harness/issues).
+
+---
+
+## Code of Conduct
+
+This project adheres to the Contributor Covenant Code of Conduct. By participating, you agree to uphold the standards described in [`CODE_OF_CONDUCT.md`](./CODE_OF_CONDUCT.md).
 
 ---
 
 ## License
 
-MIT © [Mock & Replay Harness](./LICENSE)
+MIT © [Mock & Replay Harness Contributors](./LICENSE)
+
+---
+
+## Changelog and Release Notes
+
+- Full version history: [`CHANGELOG.md`](./CHANGELOG.md)
+- Latest release summary: [`RELEASE_NOTES.md`](./RELEASE_NOTES.md)
+- Upgrade and backward compatibility guides (v1.x through v4.1.1): [`MIGRATION.md`](./MIGRATION.md)

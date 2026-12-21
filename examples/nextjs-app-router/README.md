@@ -64,4 +64,4 @@ MOCK_REPLAY_MODE=replay MOCK_REPLAY_SCENARIO=error npm run dev
 
 When your real backend is ready, run `MOCK_REPLAY_MODE=record npm run dev` — real responses automatically replace seeded default fixtures in `fixtures/session.json`.
 
-> **Tip:** If your Next.js app *also* makes client-side `fetch`/`XHR` calls in `"use client"` components, call `installHarness()` from `mock-replay-harness/browser` inside a client provider component alongside `instrumentation.js`.
+> **Tip:** If your Next.js app _also_ makes client-side `fetch`/`XHR` calls in `"use client"` components, call `installHarness()` from `mock-replay-harness/browser` inside a client provider component alongside `instrumentation.js`.

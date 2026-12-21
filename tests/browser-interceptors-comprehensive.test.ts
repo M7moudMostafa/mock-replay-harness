@@ -128,7 +128,7 @@ describe("Browser Fetch Interceptor Edge Cases (fetch.ts)", () => {
           "Transfer-Encoding": "chunked"
         }
       });
-    }) as unknown as typeof window.fetch;
+    });
 
     const uninstallRec = installFetchHarness({
       mode: "record",
@@ -179,7 +179,12 @@ describe("Browser Fetch Interceptor Edge Cases (fetch.ts)", () => {
       {
         signature: "GET::http://localhost:3000/plain-body::null",
         recordedAt: new Date().toISOString(),
-        request: { method: "GET", url: "http://localhost:3000/plain-body", headers: {}, body: null },
+        request: {
+          method: "GET",
+          url: "http://localhost:3000/plain-body",
+          headers: {},
+          body: null
+        },
         response: { status: 200, headers: {}, body: "hello" }
       },
       {
@@ -505,10 +510,13 @@ describe("Browser WebSocket & SSE Edge Cases (websocket.ts, sse.ts, browser/inde
     }
 
     let lastReal: MockRealWS | null = null;
+    const captureRealWs = (instance: MockRealWS) => {
+      lastReal = instance;
+    };
     window.WebSocket = class extends MockRealWS {
       constructor(url: string | URL) {
         super(url);
-        lastReal = this;
+        captureRealWs(this);
       }
     } as unknown as typeof WebSocket;
 
@@ -650,10 +658,13 @@ describe("Browser WebSocket & SSE Edge Cases (websocket.ts, sse.ts, browser/inde
     }
 
     let lastEs: MockRealES | null = null;
+    const captureRealEs = (instance: MockRealES) => {
+      lastEs = instance;
+    };
     window.EventSource = class extends MockRealES {
       constructor(url: string | URL, init?: EventSourceInit) {
         super(url, init);
-        lastEs = this;
+        captureRealEs(this);
       }
     } as unknown as typeof EventSource;
 
@@ -848,6 +859,7 @@ describe("Browser WebSocket & SSE Edge Cases (websocket.ts, sse.ts, browser/inde
       const xhrRecEngine = new MockReplayEngine({
         mode: "record",
         onRecord: () => {
+          // eslint-disable-next-line @typescript-eslint/only-throw-error -- intentionally tests non-Error throw handling
           throw "non-error-record-failure";
         }
       });
@@ -894,11 +906,16 @@ describe("Browser WebSocket & SSE Edge Cases (websocket.ts, sse.ts, browser/inde
           kind: "websocket",
           signature: "WS::ws://localhost:8080/close-exp",
           url: "ws://localhost:8080/close-exp",
-          events: [{ seq: 0, type: "close", offsetMs: 0, code: 1006, reason: "drop", wasClean: false }]
+          events: [
+            { seq: 0, type: "close", offsetMs: 0, code: 1006, reason: "drop", wasClean: false }
+          ]
         }
       ]
     });
     let lastBareWs: BareMockWS | null = null;
+    const captureBareWs = (instance: BareMockWS) => {
+      lastBareWs = instance;
+    };
     class BareMockWS extends EventTarget {
       static readonly CONNECTING = 0;
       static readonly OPEN = 1;
@@ -910,7 +927,7 @@ describe("Browser WebSocket & SSE Edge Cases (websocket.ts, sse.ts, browser/inde
       binaryType: BinaryType = "blob";
       constructor() {
         super();
-        lastBareWs = this;
+        captureBareWs(this);
       }
       send() {}
       close() {
@@ -942,7 +959,9 @@ describe("Browser WebSocket & SSE Edge Cases (websocket.ts, sse.ts, browser/inde
       lastBareWs!.dispatchEvent(new Event("open"));
       const [wsH] = recWsEng.getActiveConnections();
       await wsH.flush!();
-      lastBareWs!.dispatchEvent(new CloseEvent("close", { code: 1001, reason: "bye", wasClean: true }));
+      lastBareWs!.dispatchEvent(
+        new CloseEvent("close", { code: 1001, reason: "bye", wasClean: true })
+      );
       wRec.close();
       unWsRec();
     } finally {
@@ -950,7 +969,10 @@ describe("Browser WebSocket & SSE Edge Cases (websocket.ts, sse.ts, browser/inde
     }
 
     // 4. SSE: recording non-string/undefined event data, calling record handle.close(), and uninstalling with pending miss timer
-    let lastFakeEs: EventTarget & { readyState: number; close: () => void } | null = null;
+    let lastFakeEs: (EventTarget & { readyState: number; close: () => void }) | null = null;
+    const captureFakeEs = (instance: EventTarget & { readyState: number; close: () => void }) => {
+      lastFakeEs = instance;
+    };
     class BareMockES extends EventTarget {
       static readonly CONNECTING = 0;
       static readonly OPEN = 1;
@@ -961,7 +983,7 @@ describe("Browser WebSocket & SSE Edge Cases (websocket.ts, sse.ts, browser/inde
       constructor(url: string | URL) {
         super();
         this.url = String(url);
-        lastFakeEs = this;
+        captureFakeEs(this);
       }
       close() {
         this.readyState = 2;

@@ -35,7 +35,7 @@ export class RealtimeScheduler {
 
   constructor(events: readonly RealtimeEvent[] = [], options: RealtimeSchedulerOptions = {}) {
     this._events = Array.isArray(events)
-      ? [...events].sort((a, b) => {
+      ? [...(events as readonly RealtimeEvent[])].sort((a, b) => {
           const seqA = typeof a.seq === "number" ? a.seq : Number.MAX_SAFE_INTEGER;
           const seqB = typeof b.seq === "number" ? b.seq : Number.MAX_SAFE_INTEGER;
           if (seqA !== seqB) return seqA - seqB;
@@ -51,9 +51,7 @@ export class RealtimeScheduler {
           ? options.speed
           : 1;
     this._maxDelayMs =
-      typeof options.maxDelayMs === "number" && options.maxDelayMs >= 0
-        ? options.maxDelayMs
-        : null;
+      typeof options.maxDelayMs === "number" && options.maxDelayMs >= 0 ? options.maxDelayMs : null;
     this._syncOutgoing = Boolean(options.syncOutgoing);
     this._isOutgoingEvent =
       typeof options.isOutgoingEvent === "function"
@@ -146,7 +144,10 @@ export class RealtimeScheduler {
     this._onEvent(event, this._index - 1);
 
     if (!this._syncOutgoing) {
-      while (this._index < this._events.length && this._isOutgoingEvent(this._events[this._index])) {
+      while (
+        this._index < this._events.length &&
+        this._isOutgoingEvent(this._events[this._index])
+      ) {
         this._index += 1;
       }
     }
@@ -202,18 +203,11 @@ export class RealtimeScheduler {
     if (!this._syncOutgoing) return;
     if (this._status === "waiting-outgoing") {
       const outgoing = this._events[this._index];
-      this._lastDispatchedOffsetMs = Math.max(
-        this._lastDispatchedOffsetMs,
-        outgoing.offsetMs ?? 0
-      );
+      this._lastDispatchedOffsetMs = Math.max(this._lastDispatchedOffsetMs, outgoing.offsetMs ?? 0);
       this._index += 1;
       this._status = "running";
       this._scheduleNext();
-    } else if (
-      this._status === "running" ||
-      this._status === "idle" ||
-      this._status === "paused"
-    ) {
+    } else if (this._status === "running" || this._status === "idle" || this._status === "paused") {
       this._pendingOutgoingCount += 1;
     }
   }

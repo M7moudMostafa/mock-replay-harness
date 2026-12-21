@@ -27,11 +27,9 @@ export { cloneDeep, isPlainObject, normalizeHeaders as normalizeHeaderRecord };
 
 const FALLBACK_BASE_URL = "http://localhost";
 
-const UUID_REGEX =
-  /\b[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\b/gi;
+const UUID_REGEX = /\b[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\b/gi;
 
-const ISO_TIMESTAMP_REGEX =
-  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})$/;
+const ISO_TIMESTAMP_REGEX = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})$/;
 
 export interface ResolvedMatchingConfig extends NormalizedMatchingConfig {
   readonly __normalizedMatching: true;
@@ -108,20 +106,21 @@ function stripPathTokens(
   }
 
   if (Array.isArray(value)) {
+    const arr = value as unknown[];
     if (token.type === "wildcard") {
       if (isLast) return [];
-      return value.map((item) => stripPathTokens(item, tokens, tokenIndex + 1));
+      return arr.map((item) => stripPathTokens(item, tokens, tokenIndex + 1));
     }
     if (token.type === "index") {
-      if (token.value < 0 || token.value >= value.length) return value;
+      if (token.value < 0 || token.value >= arr.length) return arr;
       if (isLast) {
-        return value.filter((_, idx) => idx !== token.value);
+        return arr.filter((_, idx) => idx !== token.value);
       }
-      return value.map((item, idx) =>
+      return arr.map((item, idx) =>
         idx === token.value ? stripPathTokens(item, tokens, tokenIndex + 1) : item
       );
     }
-    return value;
+    return arr;
   }
 
   const record = value as Record<string, unknown>;
@@ -460,9 +459,7 @@ export function normalizeRequest(
 export function matchesPattern(url: string, pathWithQuery: string, pattern: UrlPattern): boolean {
   if (typeof pattern === "string") {
     return (
-      url.includes(pattern) ||
-      pathWithQuery.startsWith(pattern) ||
-      pathWithQuery.includes(pattern)
+      url.includes(pattern) || pathWithQuery.startsWith(pattern) || pathWithQuery.includes(pattern)
     );
   }
   return pattern.test(url) || pattern.test(pathWithQuery);

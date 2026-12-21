@@ -3,6 +3,7 @@
  * Follows the WHATWG HTML Living Standard EventSource parsing algorithm.
  */
 
+import { formatUnknownValue } from "../shared.js";
 import type { SSEEventMessage, SSEFormatInput, SSEParser } from "../types.js";
 
 /**
@@ -155,7 +156,7 @@ export function formatSSEEvent(evt: SSEFormatInput = {}): string {
   if (typeof evt.retry === "number" && Number.isFinite(evt.retry)) {
     lines.push(`retry: ${Math.max(0, Math.round(evt.retry))}`);
   }
-  const rawData = evt.data === undefined || evt.data === null ? "" : String(evt.data);
+  const rawData = evt.data === undefined || evt.data === null ? "" : formatUnknownValue(evt.data);
   for (const dataLine of rawData.split(/\r\n|\r|\n/)) {
     lines.push(`data: ${dataLine}`);
   }

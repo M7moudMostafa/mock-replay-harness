@@ -15,9 +15,10 @@ describe("Stateful Replay Engine (v2.0.0)", () => {
     let authenticated = false;
 
     globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init: RequestInit = {}) => {
-      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      const url =
+        typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
       const method = (init.method || "GET").toUpperCase();
-      const body = init.body ? JSON.parse(String(init.body)) : null;
+      const body = typeof init.body === "string" ? JSON.parse(init.body) : null;
 
       if (method === "POST" && url.endsWith("/api/auth/login")) {
         authenticated = true;
@@ -82,7 +83,7 @@ describe("Stateful Replay Engine (v2.0.0)", () => {
       }
 
       return new Response(JSON.stringify({ error: "Unexpected" }), { status: 404 });
-    }) as unknown as typeof globalThis.fetch;
+    });
 
     const recorded: FixtureEntry[] = [];
     const uninstallRecord = installFetchHarness({
@@ -143,7 +144,7 @@ describe("Stateful Replay Engine (v2.0.0)", () => {
     const offlineSpy = vi.fn(() => {
       throw new Error("Offline backend must NEVER be called!");
     });
-    globalThis.fetch = offlineSpy as unknown as typeof globalThis.fetch;
+    globalThis.fetch = offlineSpy;
 
     const harness = installHarness({
       mode: "replay",
@@ -263,7 +264,7 @@ describe("Stateful Replay Engine (v2.0.0)", () => {
     engine.setMode("replay");
     globalThis.fetch = vi.fn(() => {
       throw new Error("Offline");
-    }) as unknown as typeof globalThis.fetch;
+    });
 
     const uninstall = installFetchHarness(engine);
     try {
@@ -322,7 +323,7 @@ describe("Stateful Replay Engine (v2.0.0)", () => {
     const misses: Array<{ sig: string; url: string; sessionId?: string }> = [];
     globalThis.fetch = vi.fn(() => {
       throw new Error("Must not call real network");
-    }) as unknown as typeof globalThis.fetch;
+    });
 
     const harness = installHarness({
       mode: "replay",

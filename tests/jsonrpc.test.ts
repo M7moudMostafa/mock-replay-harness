@@ -35,8 +35,12 @@ describe("JSON-RPC 2.0 Protocol Support (v3.0.0)", () => {
     expect(isJsonRpcRequestObject({ jsonrpc: "1.0", method: "ping", id: 1 })).toBe(false);
     expect(isJsonRpcRequestObject({ jsonrpc: "2.0", method: "", id: 1 })).toBe(false);
     expect(isJsonRpcRequestObject({ jsonrpc: "2.0", method: 123, id: 1 })).toBe(false);
-    expect(isJsonRpcRequestObject({ jsonrpc: "2.0", method: "ping", params: "invalid" })).toBe(false);
-    expect(isJsonRpcRequestObject({ jsonrpc: "2.0", method: "ping", id: { nested: 1 } })).toBe(false);
+    expect(isJsonRpcRequestObject({ jsonrpc: "2.0", method: "ping", params: "invalid" })).toBe(
+      false
+    );
+    expect(isJsonRpcRequestObject({ jsonrpc: "2.0", method: "ping", id: { nested: 1 } })).toBe(
+      false
+    );
 
     expect(detectJsonRpcRequest({ method: "POST", url: "/rpc", body: [] }).matched).toBe(false);
     expect(
@@ -113,7 +117,7 @@ describe("JSON-RPC 2.0 Protocol Support (v3.0.0)", () => {
   it("records and replays multiple JSON-RPC methods on the same endpoint with dynamic ID syncing and errors", async () => {
     const recorded: FixtureEntry[] = [];
     const liveBackend = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
-      const payload = JSON.parse(String(init?.body));
+      const payload = JSON.parse(typeof init?.body === "string" ? init.body : "{}");
       if (payload.method === "getDeviceInfo") {
         return new Response(
           JSON.stringify({
@@ -147,7 +151,7 @@ describe("JSON-RPC 2.0 Protocol Support (v3.0.0)", () => {
       );
     });
 
-    window.fetch = liveBackend as unknown as typeof window.fetch;
+    window.fetch = liveBackend;
 
     const uninstallRecord = installFetchHarness({
       mode: "record",
@@ -212,7 +216,7 @@ describe("JSON-RPC 2.0 Protocol Support (v3.0.0)", () => {
     const offlineSpy = vi.fn(() => {
       throw new Error("Offline — live backend must never be called!");
     });
-    window.fetch = offlineSpy as unknown as typeof window.fetch;
+    window.fetch = offlineSpy;
 
     const uninstallReplay = installFetchHarness({
       mode: "replay",
@@ -457,7 +461,7 @@ describe("JSON-RPC 2.0 Protocol Support (v3.0.0)", () => {
         status: 200,
         headers: { "Content-Type": "application/json" }
       });
-    }) as unknown as typeof window.fetch;
+    });
 
     const recorded: FixtureEntry[] = [];
     const uninstall = installFetchHarness({
@@ -499,7 +503,7 @@ describe("JSON-RPC 2.0 Protocol Support (v3.0.0)", () => {
 
     window.fetch = vi.fn(() => {
       throw new Error("Offline");
-    }) as unknown as typeof window.fetch;
+    });
 
     const uninstall = installFetchHarness(engine);
     try {
@@ -508,7 +512,12 @@ describe("JSON-RPC 2.0 Protocol Support (v3.0.0)", () => {
         await window.fetch("http://localhost:3000/rpc", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ jsonrpc: "2.0", method: "getDeviceInfo", params: { id: 2 }, id: 5 })
+          body: JSON.stringify({
+            jsonrpc: "2.0",
+            method: "getDeviceInfo",
+            params: { id: 2 },
+            id: 5
+          })
         });
       } catch (err) {
         caught = err;

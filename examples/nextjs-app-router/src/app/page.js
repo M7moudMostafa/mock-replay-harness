@@ -10,7 +10,9 @@ export default async function UsersPage() {
     return (
       <main>
         <h1>Users</h1>
-        <p>API Error: {res.status} {res.statusText}</p>
+        <p>
+          API Error: {res.status} {res.statusText}
+        </p>
       </main>
     );
   }
@@ -26,7 +28,9 @@ export default async function UsersPage() {
       ) : (
         <ul>
           {users.map((user) => (
-            <li key={user.id}>{user.name} — {user.role}</li>
+            <li key={user.id}>
+              {user.name} — {user.role}
+            </li>
           ))}
         </ul>
       )}

@@ -1,0 +1,22 @@
+title: "[Show & Tell]: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Built a custom protocol matcher, testing setup, Vite/Next.js integration, or fixture workflow using **Mock & Replay Harness**? Share it with the community!
+
+  - type: textarea
+    id: overview
+    attributes:
+      label: What Did You Build?
+      description: Describe your project, custom matcher, or workflow and how Mock & Replay Harness fits in.
+    validations:
+      required: true
+
+  - type: textarea
+    id: highlights
+    attributes:
+      label: Code Snippets or Links
+      description: Share relevant links, screenshots, or sanitized configuration snippets.
+    validations:
+      required: false

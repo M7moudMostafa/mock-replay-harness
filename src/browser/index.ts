@@ -91,8 +91,7 @@ export function installHarness(
   const shouldInstallXHR = harnessOpts.interceptXHR ?? true;
   const shouldInstallWebSocket =
     harnessOpts.interceptWebSocket ?? engine.realtimeConfig.websocket.enabled;
-  const shouldInstallSSE =
-    harnessOpts.interceptSSE ?? engine.realtimeConfig.sse.enabled;
+  const shouldInstallSSE = harnessOpts.interceptSSE ?? engine.realtimeConfig.sse.enabled;
 
   const target = getGlobalTarget();
 

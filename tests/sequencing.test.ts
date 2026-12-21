@@ -46,7 +46,7 @@ describe("Request Sequencing & Polling Support (v2.0.0)", () => {
         status: 200,
         headers: { "Content-Type": "application/json" }
       });
-    }) as unknown as typeof globalThis.fetch;
+    });
 
     const uninstallRecord = installFetchHarness({
       mode: "record",
@@ -67,7 +67,7 @@ describe("Request Sequencing & Polling Support (v2.0.0)", () => {
 
     globalThis.fetch = vi.fn(() => {
       throw new Error("Offline backend must never be called");
-    }) as unknown as typeof globalThis.fetch;
+    });
 
     const uninstallReplay = installFetchHarness({
       mode: "replay",
@@ -133,7 +133,7 @@ describe("Request Sequencing & Polling Support (v2.0.0)", () => {
 
     globalThis.fetch = vi.fn(() => {
       throw new Error("Offline");
-    }) as unknown as typeof globalThis.fetch;
+    });
     const uninstallErr = installFetchHarness({
       mode: "replay",
       baseUrl: "http://localhost:3000",
@@ -168,12 +168,12 @@ describe("Request Sequencing & Polling Support (v2.0.0)", () => {
         })
       }
     });
-    expect(fallbackEngine.findMatch({ method: "GET", url: "/api/poll" }).entry!.response.body).toEqual(
-      { step: 1 }
-    );
-    expect(fallbackEngine.findMatch({ method: "GET", url: "/api/poll" }).entry!.response.body).toEqual(
-      { step: 2 }
-    );
+    expect(
+      fallbackEngine.findMatch({ method: "GET", url: "/api/poll" }).entry!.response.body
+    ).toEqual({ step: 1 });
+    expect(
+      fallbackEngine.findMatch({ method: "GET", url: "/api/poll" }).entry!.response.body
+    ).toEqual({ step: 2 });
     const fb = fallbackEngine.findMatch({ method: "GET", url: "/api/poll" });
     expect(fb.fallback).toBe(true);
     expect(fb.exhausted).toBe(true);
@@ -183,8 +183,14 @@ describe("Request Sequencing & Polling Support (v2.0.0)", () => {
   it("resets individual or all sequence counters deterministically", async () => {
     const engine = new MockReplayEngine({ mode: "record" });
 
-    await engine.record({ method: "GET", url: "/api/a" }, { status: 200, headers: {}, body: { n: 1 } });
-    await engine.record({ method: "GET", url: "/api/a" }, { status: 200, headers: {}, body: { n: 2 } });
+    await engine.record(
+      { method: "GET", url: "/api/a" },
+      { status: 200, headers: {}, body: { n: 1 } }
+    );
+    await engine.record(
+      { method: "GET", url: "/api/a" },
+      { status: 200, headers: {}, body: { n: 2 } }
+    );
     await engine.record(
       { method: "GET", url: "/api/b" },
       { status: 200, headers: {}, body: { n: 10 } }

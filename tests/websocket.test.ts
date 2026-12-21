@@ -112,10 +112,7 @@ describe("WebSocket Interceptor (v4.0.0)", () => {
       },
       onMessage(ws, data) {
         if (typeof data === "string") {
-          setTimeout(
-            () => ws.emitServerMessage(JSON.stringify({ echo: JSON.parse(data).msg })),
-            5
-          );
+          setTimeout(() => ws.emitServerMessage(JSON.stringify({ echo: JSON.parse(data).msg })), 5);
         } else {
           setTimeout(() => {
             const bytes = new Uint8Array([9, 8, 7, 6]);

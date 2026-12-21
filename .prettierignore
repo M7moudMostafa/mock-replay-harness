@@ -1,0 +1,15 @@
+# Build & coverage artifacts
+dist/
+coverage/
+
+# Dependencies & lockfiles
+node_modules/
+package-lock.json
+demo/node_modules/
+demo/dist/
+demo/package-lock.json
+
+# Packaged archives & minified outputs
+*.tgz
+*.min.js
+.husky/_/

@@ -76,9 +76,7 @@ describe("Real-Time Binary Codec, SSE Parser & Time-Aware Scheduler (v4.0.0)", (
     const roundTripped: SSEEventMessage[] = [];
     const parser2 = createSSEParser((ev) => roundTripped.push(ev));
     parser2.feed(formatted);
-    expect(roundTripped).toEqual([
-      { type: "alert", data: "a\nb", lastEventId: "99", retry: 2000 }
-    ]);
+    expect(roundTripped).toEqual([{ type: "alert", data: "a\nb", lastEventId: "99", retry: 2000 }]);
   });
 
   it("replays events in strict recorded order in instant and accelerated modes", async () => {

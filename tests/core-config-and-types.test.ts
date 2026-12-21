@@ -31,11 +31,16 @@ import {
   resolveMode,
   shouldInterceptUrl,
   type FixtureEntry,
+  type HeadersInput,
   type LogLevel,
   type MockReplayMode,
   type RealtimeSessionRecord
 } from "../src/core/index.js";
-import { normalizeRequestHeaders, parseBodyForMatching, sortKeysDeep } from "../src/core/normalize.js";
+import {
+  normalizeRequestHeaders,
+  parseBodyForMatching,
+  sortKeysDeep
+} from "../src/core/normalize.js";
 import { compileRegexPatterns } from "../src/core/shared.js";
 
 describe("Core Types, Type Guards, and Error Classes", () => {
@@ -150,12 +155,9 @@ describe("Shared Utilities (shared.ts)", () => {
         "X-Num": 42
       })
     ).toEqual({ "x-multi": "a, b", "x-num": "42" });
-    expect(
-      normalizeHeaders([
-        ["X-Ok", "1"],
-        ["incomplete"] as unknown as [string, string]
-      ])
-    ).toEqual({ "x-ok": "1" });
+    expect(normalizeHeaders([["X-Ok", "1"], ["incomplete"]] as unknown as HeadersInput)).toEqual({
+      "x-ok": "1"
+    });
   });
 
   it("parses complex JSONPath expressions including root, quotes, unclosed brackets, wildcards, and bare bracket keys", () => {
@@ -198,7 +200,9 @@ describe("Logger & Formatting (logger.ts)", () => {
     expect(formatRequestLabel({ protocol: "graphql", operationName: "GetUser" })).toBe(
       "GraphQL: GetUser"
     );
-    expect(formatRequestLabel({ protocol: "websocket", url: "ws://x/chat" })).toBe("WS ws://x/chat");
+    expect(formatRequestLabel({ protocol: "websocket", url: "ws://x/chat" })).toBe(
+      "WS ws://x/chat"
+    );
     expect(formatRequestLabel({ protocol: "sse", url: "/events" })).toBe("SSE /events");
   });
 
@@ -332,9 +336,9 @@ describe("Comprehensive Config Normalization & Validation (config.ts)", () => {
     expect(() => normalizeConfig({ onRecord: "nope" as unknown as () => void })).toThrow(
       MockReplayConfigError
     );
-    expect(normalizeConfig({ include: ["/api", /^\/v2/], exclude: ["/skip"] }).include).toHaveLength(
-      2
-    );
+    expect(
+      normalizeConfig({ include: ["/api", /^\/v2/], exclude: ["/skip"] }).include
+    ).toHaveLength(2);
   });
 
   it("validates matching config shortcuts, patterns, custom matchers, and rules", () => {
@@ -382,21 +386,21 @@ describe("Comprehensive Config Normalization & Validation (config.ts)", () => {
     ).toThrow(MockReplayConfigError);
     expect(() =>
       normalizeMatchingConfig({
-        matching: { customMatchers: [{ name: "" } as unknown as () => false] }
+        matching: { customMatchers: [{ name: "" }] }
       })
     ).toThrow(MockReplayConfigError);
     expect(() =>
       normalizeMatchingConfig({
         matching: {
-          customMatchers: [{ name: "ok", detect: () => true } as unknown as () => false]
+          customMatchers: [{ name: "ok", detect: () => true }]
         }
       })
     ).toThrow(MockReplayConfigError);
 
     // Matching rule validations
-    expect(() =>
-      normalizeMatchingConfig({ matching: { rules: "bad" as unknown as [] } })
-    ).toThrow(MockReplayConfigError);
+    expect(() => normalizeMatchingConfig({ matching: { rules: "bad" as unknown as [] } })).toThrow(
+      MockReplayConfigError
+    );
     expect(() =>
       normalizeMatchingConfig({ matching: { rules: [123 as unknown as () => void] } })
     ).toThrow(MockReplayConfigError);
@@ -407,7 +411,9 @@ describe("Comprehensive Config Normalization & Validation (config.ts)", () => {
     ).toThrow(MockReplayConfigError);
     expect(() =>
       normalizeMatchingConfig({
-        matching: { rules: [{ transform: "no" as unknown as (r: { url: string }) => { url: string } }] }
+        matching: {
+          rules: [{ transform: "no" as unknown as (r: { url: string }) => { url: string } }]
+        }
       })
     ).toThrow(MockReplayConfigError);
     expect(() =>
@@ -477,11 +483,13 @@ describe("Comprehensive Config Normalization & Validation (config.ts)", () => {
     expect(
       normalizeRealtimeConfig({ realtime: { websocket: false, sse: false } }).sse.enabled
     ).toBe(false);
-    expect(normalizeRealtimeConfig({ realtime: { websocket: {}, sse: {} } }).sse.enabled).toBe(true);
+    expect(normalizeRealtimeConfig({ realtime: { websocket: {}, sse: {} } }).sse.enabled).toBe(
+      true
+    );
 
-    expect(() =>
-      normalizeRealtimeConfig({ realtime: { timing: "bad" as "instant" } })
-    ).toThrow(MockReplayConfigError);
+    expect(() => normalizeRealtimeConfig({ realtime: { timing: "bad" as "instant" } })).toThrow(
+      MockReplayConfigError
+    );
     expect(() => normalizeRealtimeConfig({ realtime: { speed: -2 } })).toThrow(
       MockReplayConfigError
     );
@@ -499,9 +507,9 @@ describe("Comprehensive Config Normalization & Validation (config.ts)", () => {
     expect(normalizeLoggingConfig({ logging: true }).enabled).toBe(true);
     expect(normalizeLoggingConfig({ verbose: true }).level).toBe("debug");
     expect(normalizeLoggingConfig({ silent: true, logging: true }).enabled).toBe(false);
-    expect(() =>
-      normalizeLoggingConfig({ logging: { level: "nope" as LogLevel } })
-    ).toThrow(MockReplayConfigError);
+    expect(() => normalizeLoggingConfig({ logging: { level: "nope" as LogLevel } })).toThrow(
+      MockReplayConfigError
+    );
 
     // Sequencing variants
     expect(() =>
@@ -686,15 +694,11 @@ describe("Normalization, Matcher & Sanitizer Edge Cases", () => {
     );
     expect(defaultSan.sanitizeUrl("/api/clean?page=1")).toBe("/api/clean?page=1");
     expect(defaultSan.sanitizeUrl("/api/x?token=abc")).toContain("/api/x?");
-    expect(
-      defaultSan.sanitizeFixture(null as unknown as FixtureEntry)
-    ).toBeNull();
+    expect(defaultSan.sanitizeFixture(null as unknown as FixtureEntry)).toBeNull();
     expect(
       defaultSan.sanitizeFixture({ signature: "Bearer abc" } as unknown as FixtureEntry).signature
     ).toBe(`Bearer ${REDACTED_PLACEHOLDER}`);
-    expect(
-      defaultSan.sanitizeRealtimeSession(null as unknown as RealtimeSessionRecord)
-    ).toBeNull();
+    expect(defaultSan.sanitizeRealtimeSession(null as unknown as RealtimeSessionRecord)).toBeNull();
     expect(
       defaultSan.sanitizeRealtimeSession({
         id: "1",
@@ -742,7 +746,13 @@ describe("Normalization, Matcher & Sanitizer Edge Cases", () => {
     expect(parseBodyForMatching("{malformed json}")).toBe("{malformed json}");
 
     const compiled = compileRegexPatterns(
-      [/foo/g, /bar/i, { pattern: /baz/g, replacement: "Z" }, { pattern: /qux/i }, { pattern: "quux" }],
+      [
+        /foo/g,
+        /bar/i,
+        { pattern: /baz/g, replacement: "Z" },
+        { pattern: /qux/i },
+        { pattern: "quux" }
+      ],
       "<DEF>",
       "replacement"
     );

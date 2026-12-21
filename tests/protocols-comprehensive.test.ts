@@ -19,7 +19,7 @@ describe("REST Protocol Matcher Edge Cases (rest.ts)", () => {
     expect(rest.formatLabel({ url: "http://[::1" })).toBe("GET http://[::1");
 
     const candidate: FixtureEntry = {
-      signature: "POST::/api/items::{\"a\":1}",
+      signature: 'POST::/api/items::{"a":1}',
       recordedAt: "2026-01-01T00:00:00Z",
       request: { method: "POST", url: "/api/items", headers: {}, body: { a: 1 } },
       response: { status: 200, headers: {}, body: null }
@@ -59,7 +59,12 @@ describe("JSON-RPC Protocol Matcher Edge Cases (jsonrpc.ts)", () => {
     const baseEntry: FixtureEntry = {
       signature: "sig",
       recordedAt: "2026-01-01T00:00:00Z",
-      request: { method: "POST", url: "/rpc", headers: {}, body: { jsonrpc: "2.0", method: "a", id: 1 } },
+      request: {
+        method: "POST",
+        url: "/rpc",
+        headers: {},
+        body: { jsonrpc: "2.0", method: "a", id: 1 }
+      },
       response: { status: 200, headers: {}, body: { jsonrpc: "2.0", result: 1, id: 1 } }
     };
 
@@ -121,7 +126,13 @@ describe("JSON-RPC Protocol Matcher Edge Cases (jsonrpc.ts)", () => {
 
     // Matcher methods when disabled or non-matching
     const disabledMatcher = createJsonRpcProtocolMatcher({ enabled: false });
-    expect(disabledMatcher.detect({ method: "POST", url: "/rpc", body: { jsonrpc: "2.0", method: "a", id: 1 } }).matched).toBe(false);
+    expect(
+      disabledMatcher.detect({
+        method: "POST",
+        url: "/rpc",
+        body: { jsonrpc: "2.0", method: "a", id: 1 }
+      }).matched
+    ).toBe(false);
 
     const matcher = createJsonRpcProtocolMatcher();
     expect(matcher.normalize({ url: "/not-rpc" }).body).toBeNull();
@@ -145,7 +156,12 @@ describe("JSON-RPC Protocol Matcher Edge Cases (jsonrpc.ts)", () => {
     // resolveBatchFallback: disabled, non-batch, notification-only batch (found & not found)
     const noBatchMatcher = createJsonRpcProtocolMatcher({ resolveBatchFromIndividual: false });
     expect(noBatchMatcher.resolveBatchFallback!(bigBatch, () => null)).toBeNull();
-    expect(matcher.resolveBatchFallback!({ method: "POST", url: "/rpc", body: { jsonrpc: "2.0", method: "a", id: 1 } }, () => null)).toBeNull();
+    expect(
+      matcher.resolveBatchFallback!(
+        { method: "POST", url: "/rpc", body: { jsonrpc: "2.0", method: "a", id: 1 } },
+        () => null
+      )
+    ).toBeNull();
 
     const notifyOnlyBatch = {
       method: "POST",
@@ -214,7 +230,9 @@ describe("JSON-RPC Protocol Matcher Edge Cases (jsonrpc.ts)", () => {
       )[0]
     ).toContain("different JSON-RPC batch methods or params");
     // Identical single -> matched headers/id/scenario fallback
-    expect(matcher.explainDiff(baseEntry.request, baseEntry)[0]).toContain("different matched headers");
+    expect(matcher.explainDiff(baseEntry.request, baseEntry)[0]).toContain(
+      "different matched headers"
+    );
   });
 });
 
@@ -279,12 +297,12 @@ describe("GraphQL Protocol Matcher Edge Cases (graphql.ts)", () => {
     expect(getApq.matched).toBe(true);
     expect(getApq.operations![0].variables).toBe("not-json");
 
-    expect(
-      detectGraphQLRequest({ method: "GET", url: "/graphql?extensions={bad" }).matched
-    ).toBe(false);
-    expect(
-      detectGraphQLRequest({ method: "GET", url: "http://[::1?query={a}" }).matched
-    ).toBe(false);
+    expect(detectGraphQLRequest({ method: "GET", url: "/graphql?extensions={bad" }).matched).toBe(
+      false
+    );
+    expect(detectGraphQLRequest({ method: "GET", url: "http://[::1?query={a}" }).matched).toBe(
+      false
+    );
 
     // POST application/graphql with query params (valid and invalid URL) and invalid query
     const rawWithParams = detectGraphQLRequest({
@@ -312,9 +330,9 @@ describe("GraphQL Protocol Matcher Edge Cases (graphql.ts)", () => {
 
     // Disabled matcher, non-matching normalize/label/metadata, ignoreFormatting: false, matchQuery: "never"
     const disabled = createGraphQLProtocolMatcher({ enabled: false });
-    expect(disabled.detect({ method: "POST", url: "/graphql", body: { query: "{ a }" } }).matched).toBe(
-      false
-    );
+    expect(
+      disabled.detect({ method: "POST", url: "/graphql", body: { query: "{ a }" } }).matched
+    ).toBe(false);
 
     const rawMatcher = createGraphQLProtocolMatcher({
       ignoreFormatting: false,
@@ -340,11 +358,21 @@ describe("GraphQL Protocol Matcher Edge Cases (graphql.ts)", () => {
         body: { operationName: "Op", extensions: { persistedQuery: { sha256Hash: "h2" } } }
       })
     ).toContain("h2");
-    expect(rawMatcher.resolveBatchFallback!({ method: "POST", url: "/graphql", body: [{ query: "{ a }" }] }, () => null)).toBeNull();
+    expect(
+      rawMatcher.resolveBatchFallback!(
+        { method: "POST", url: "/graphql", body: [{ query: "{ a }" }] },
+        () => null
+      )
+    ).toBeNull();
 
     // Standard matcher: batch fallback non-batch, partial miss, labels (>3 ops & anonymous), metadata for batch
     const matcher = createGraphQLProtocolMatcher();
-    expect(matcher.resolveBatchFallback!({ method: "POST", url: "/graphql", body: { query: "{ a }" } }, () => null)).toBeNull();
+    expect(
+      matcher.resolveBatchFallback!(
+        { method: "POST", url: "/graphql", body: { query: "{ a }" } },
+        () => null
+      )
+    ).toBeNull();
     expect(
       matcher.resolveBatchFallback!(
         { method: "POST", url: "/graphql", body: [{ query: "{ a }" }, { query: "{ b }" }] },
@@ -434,7 +462,12 @@ describe("Protocol Registry Edge Cases (protocols/index.ts)", () => {
     const objMatcher = {
       name: "alt",
       test: (req: { url: string }) => (req.url === "/alt" ? { matched: true } : false),
-      normalize: (req: { url: string }) => ({ method: "GET", url: req.url, headers: {}, body: null }),
+      normalize: (req: { url: string }) => ({
+        method: "GET",
+        url: req.url,
+        headers: {},
+        body: null
+      }),
       computeSignature: (req: { url: string }) => `ALT::${req.url}`,
       adaptResponse: (entry: FixtureEntry) => entry,
       resolveBatchFallback: () => null,
@@ -443,7 +476,12 @@ describe("Protocol Registry Edge Cases (protocols/index.ts)", () => {
     const normOnlyMatcher = {
       name: "norm-only",
       detect: (req: { url: string }) => req.url === "/norm",
-      normalize: (req: { url: string }) => ({ method: "GET", url: req.url, headers: {}, body: null })
+      normalize: (req: { url: string }) => ({
+        method: "GET",
+        url: req.url,
+        headers: {},
+        body: null
+      })
     };
 
     const registry = createProtocolRegistry({
@@ -473,7 +511,9 @@ describe("Protocol Registry Edge Cases (protocols/index.ts)", () => {
     const altWrapped = registry.detect({ url: "/alt" }).matcher;
     expect(altWrapped.adaptResponse!({} as FixtureEntry, { url: "/alt" })).toEqual({});
     expect(altWrapped.resolveBatchFallback!({ url: "/alt" }, () => null)).toBeNull();
-    expect(altWrapped.explainDiff({ url: "/alt" }, {} as FixtureEntry)[0]).toContain('matcher "alt"');
+    expect(altWrapped.explainDiff({ url: "/alt" }, {} as FixtureEntry)[0]).toContain(
+      'matcher "alt"'
+    );
 
     // Normalize-only matcher builds default signature
     expect(registry.computeSignature({ url: "/norm" })).toContain("NORM-ONLY::");
@@ -535,13 +575,23 @@ describe("Protocol Registry Edge Cases (protocols/index.ts)", () => {
       protocol: "json-rpc",
       recordedAt: "2026-01-01T00:00:00Z",
       scenario: "other",
-      request: { method: "POST", url: "/rpc", headers: {}, body: { jsonrpc: "2.0", method: "ping", id: 1 } },
+      request: {
+        method: "POST",
+        url: "/rpc",
+        headers: {},
+        body: { jsonrpc: "2.0", method: "ping", id: 1 }
+      },
       response: { status: 200, headers: {}, body: null }
     };
-    const sessMiss = reg2.explainMiss({ method: "GET", url: "/private" }, [sessCandidate], undefined, {
-      sessionId: "sess-b",
-      scenario: "default"
-    });
+    const sessMiss = reg2.explainMiss(
+      { method: "GET", url: "/private" },
+      [sessCandidate],
+      undefined,
+      {
+        sessionId: "sess-b",
+        scenario: "default"
+      }
+    );
     expect(sessMiss.closestMatches[0].reasons[0]).toContain("sess-a");
     const protoMiss = reg2.explainMiss(
       { method: "POST", url: "/rpc", body: { jsonrpc: "2.0", method: "ping", id: 2 } },
@@ -613,9 +663,9 @@ describe("Protocol Registry Edge Cases (protocols/index.ts)", () => {
         body: { extensions: { persistedQuery: { sha256Hash: "hash123" } } }
       })
     ).toContain("hash123");
-    expect(
-      gqlAlways.normalize({ method: "GET", url: "/graphql?query=%7Ba%7D" }).url
-    ).toBe("/graphql");
+    expect(gqlAlways.normalize({ method: "GET", url: "/graphql?query=%7Ba%7D" }).url).toBe(
+      "/graphql"
+    );
 
     // 3. JSON-RPC non-RPC fallback in buildSignature/explainDiff & notification-vs-request both directions
     const rpcMatcher = createJsonRpcProtocolMatcher();
@@ -634,9 +684,9 @@ describe("Protocol Registry Edge Cases (protocols/index.ts)", () => {
       },
       response: { status: 204, headers: {}, body: null }
     };
-    expect(
-      rpcMatcher.explainDiff({ method: "GET", url: "/not-rpc" }, notifCandidate)
-    ).toContain("incoming request is not a valid JSON-RPC payload");
+    expect(rpcMatcher.explainDiff({ method: "GET", url: "/not-rpc" }, notifCandidate)).toContain(
+      "incoming request is not a valid JSON-RPC payload"
+    );
     expect(
       rpcMatcher.explainDiff(
         { method: "POST", url: "/rpc", body: { jsonrpc: "2.0", method: "notify", id: 9 } },
@@ -681,12 +731,18 @@ describe("Protocol Registry Edge Cases (protocols/index.ts)", () => {
     });
     const fnProtoMatcher = fnMatcherReg.detect({ url: "/fn" }).matcher;
     expect(fnProtoMatcher.buildSignature({ url: "/other" })).toBe("");
-    expect(fnProtoMatcher.buildSignature({ url: "/fn" }, undefined, { matched: true })).toBe("FN::OK");
+    expect(fnProtoMatcher.buildSignature({ url: "/fn" }, undefined, { matched: true })).toBe(
+      "FN::OK"
+    );
     expect(fnProtoMatcher.formatLabel({ method: "POST", url: "" })).toBe("Custom: POST /");
     expect(fnProtoMatcher.formatLabel({ url: "/fn" })).toBe("Custom: GET /fn");
 
-    const defaultSessionMiss = reg2.explainMiss({ method: "GET", url: "/private" }, [sessCandidate]);
-    expect(defaultSessionMiss.closestMatches[0].reasons[0]).toContain('active session is "default"');
+    const defaultSessionMiss = reg2.explainMiss({ method: "GET", url: "/private" }, [
+      sessCandidate
+    ]);
+    expect(defaultSessionMiss.closestMatches[0].reasons[0]).toContain(
+      'active session is "default"'
+    );
 
     const emptyUrlCandidates: FixtureEntry[] = [
       {

@@ -6,7 +6,10 @@
     <title>Mock &amp; Replay Harness v2.0.0 — Interactive Demo</title>
     <style>
       body {
-        font-family: system-ui, -apple-system, sans-serif;
+        font-family:
+          system-ui,
+          -apple-system,
+          sans-serif;
         max-width: 960px;
         margin: 1.5rem auto;
         padding: 0 1rem 3rem;
@@ -125,14 +128,15 @@
   <body>
     <h1>Mock &amp; Replay Harness v2.0.0 — Demo</h1>
     <p class="subtitle">
-      Test Fetch &amp; XHR replay, Smart Request Matching, Stateful CRUD Sessions, Polling Sequences, and Secret Sanitization.
+      Test Fetch &amp; XHR replay, Smart Request Matching, Stateful CRUD Sessions, Polling
+      Sequences, and Secret Sanitization.
     </p>
 
     <div class="card">
       <div class="status-bar">
         <div>
-          Mode: <span id="mode-badge" class="badge">loading...</span>
-          &nbsp; Session: <span id="session-badge" class="badge session">default</span>
+          Mode: <span id="mode-badge" class="badge">loading...</span> &nbsp; Session:
+          <span id="session-badge" class="badge session">default</span>
           &nbsp;|&nbsp;
           <span id="stats-text">-</span>
         </div>
@@ -177,7 +181,8 @@
         <h2>2. Smart Request Matching (v2.0.0)</h2>
         <p class="hint">
           Every click sends a new random UUID, nonce, timestamp, <code>X-Request-Id</code>,
-          <code>metadata.generatedAt</code>, and flipped JSON key order — yet matches deterministically.
+          <code>metadata.generatedAt</code>, and flipped JSON key order — yet matches
+          deterministically.
         </p>
         <div class="actions">
           <button id="btn-smart-match" class="primary">
@@ -204,8 +209,8 @@
         <h2>4. Secret Sanitization (v2.0.0)</h2>
         <p class="hint">
           Sends <code>Authorization: Bearer</code>, <code>X-API-Key</code>, <code>password</code>,
-          <code>api_key</code> query param, and receives tokens, cookie &amp; custom <code>ssn</code>.
-          Compares live response vs sanitized fixture.
+          <code>api_key</code> query param, and receives tokens, cookie &amp; custom
+          <code>ssn</code>. Compares live response vs sanitized fixture.
         </p>
         <div class="actions">
           <button id="btn-sanitization" class="primary">
@@ -218,7 +223,8 @@
     <div class="card">
       <h2>5. Stateful Replay &amp; CRUD Workflow (v2.0.0)</h2>
       <p class="hint">
-        Run step-by-step or all at once: Login → Me → Create → Read (draft) → Update → Read (published) → Delete → Read (404).
+        Run step-by-step or all at once: Login → Me → Create → Read (draft) → Update → Read
+        (published) → Delete → Read (404).
       </p>
       <div class="actions">
         <button id="btn-crud-all" class="primary">Run Full Auth + CRUD Workflow</button>
