@@ -1,31 +1,38 @@
-# Mock & Replay Harness v4.1.0 Release Notes
+# Mock & Replay Harness v4.1.1 Release Notes
 
-**Mock & Replay Harness v4.1.0** (`mock-replay-harness`) migrates the entire library to strict **TypeScript**, ships **dual ESM + CommonJS** compiled outputs with bundled `.d.ts` declarations and source maps, improves internal architecture and matching performance, and enforces **100% test coverage** across every source file while preserving full backward compatibility.
+**Mock & Replay Harness v4.1.1** (`mock-replay-harness`) transforms the repository into a complete, production-ready open-source developer package with modern TypeScript-aware linting, standardized formatting, automated Git hooks, hardened CI/CD workflows, structured GitHub collaboration templates, contributor and AI-agent guides, and redesigned documentation — with **zero breaking changes** and **zero runtime dependencies**.
 
-## What's New in v4.1.0
+## What's New in v4.1.1
 
-1. **Complete Strict TypeScript Migration**:
-   - All 32 source modules and 28 test suites migrated to strict TypeScript (`strict: true`, zero `@ts-ignore`, zero `@ts-nocheck`, zero runtime dependencies).
-   - Generated `.d.ts` declaration files, `.d.ts.map` declaration maps, and `.js.map` source maps distributed for every entry point.
-   - Generic APIs (`FixtureEntry<TReq, TRes>`, `MatchResult<TResBody>`, `engine.findMatch<TResBody>()`) and exported runtime type guards (`isFixtureEntry`, `isFixtureFileSchema`, `isRealtimeSessionRecord`).
-2. **Dual ESM & CommonJS Package Distribution**:
-   - Compiled `dist/esm/` (`"type": "module"`) and `dist/cjs/` (`"type": "commonjs"`) builds with conditional `package.json` `exports` across `.`, `./core`, `./browser`, `./vite`, and `./server`.
-   - Zero TypeScript compiler requirement for end users and a verified browser-safe bundle (`mock-replay-harness/browser`) with zero Node.js built-ins.
-3. **Architecture, Performance & Reliability Improvements**:
-   - Consolidated shared utilities (`src/core/shared.ts`) and browser event handling (`src/browser/events.ts`) to eliminate duplication.
-   - Pre-compiled regex and JSON-path matching rules once in `resolveMatchingOptions()` and eliminated duplicate request sanitization on the hot matching/recording path.
-   - Added `hasFixture()`, `exportFixtures()`, `scenario` filtering in `getFixtures()` / `getFixtureSequence()` / `FixtureStore.remove()`, deterministic sorted `fixturesDir` loading, and reliable `Object.setPrototypeOf` error subclassing.
-   - Tightened validation (`assertMatchingRules`, `FixtureStore` file path validation), fixed XHR synchronous abort in `loadstart`, and hardened JSON-RPC non-RPC fallback diagnostics.
-4. **100% Test Coverage Across Every Source File**:
-   - **28 test files / 145 tests** covering unit, integration, multi-protocol E2E, real local WebSocket/SSE servers, Vite plugin middleware, CLI workflows, dual ESM/CJS consumption, external strict TS `.d.ts` compilation, and v1–v4 backward compatibility.
-   - Enforced **100% Statements, 100% Branches, 100% Functions, 100% Lines** via `@vitest/coverage-v8` with zero source file exclusions.
+### Added
+
+- **Prettier & EditorConfig Standardization**: Added `.prettierrc.json`, `.prettierignore`, and `.editorconfig` enforcing consistent formatting across TypeScript, JavaScript, JSON, YAML, HTML, and Markdown (`npm run format` / `npm run format:check`).
+- **Modern TypeScript-Aware ESLint v9**: Added `eslint.config.js` using ESLint v9 flat config, `typescript-eslint` (`recommendedTypeChecked`), `eslint-config-prettier`, browser-safe module boundary enforcement (`no-restricted-imports` blocking `node:*` in browser-shared `src/` modules), and a project-local `mrh/no-coverage-ignore` rule (`npm run lint` / `npm run lint:fix`).
+- **Automated Git Hooks & Commit Validation**: Added Husky v9 hooks (`.husky/pre-commit`, `.husky/commit-msg`, `.husky/pre-push`), `lint-staged`, and Commitlint (`commitlint.config.js`) enforcing staged formatting/linting, Conventional Commits, and pre-push type/lint/build/test checks while staying CI-safe.
+- **Community, Contributor & AI Agent Guides**: Added [`AGENTS.md`](./AGENTS.md), [`CODE_OF_CONDUCT.md`](./CODE_OF_CONDUCT.md) (Contributor Covenant v2.1), and [`CONTRIBUTING.md`](./CONTRIBUTING.md).
+- **GitHub Issue, Pull Request & Discussion Templates**: Added structured YAML issue forms (`.github/ISSUE_TEMPLATE/`), `.github/PULL_REQUEST_TEMPLATE.md`, and `.github/DISCUSSION_TEMPLATE/` category forms for Q&A, Ideas, Show & Tell, General, and Announcements.
+- **Unified Developer Scripts**: Added `npm run validate`, `npm run dev`, `npm run format`, `npm run lint:fix`, `npm run test:vite-compat`, and `npm run prepare` (keeping `npm run verify` as a backward-compatible alias).
+
+### Changed
+
+- **GitHub Actions CI/CD**: Updated `.github/workflows/ci.yml` and `.github/workflows/publish-github-package.yml` with concurrency cancellation, `HUSKY=0`, gated `quality` -> Node 18/20/22/24 & Vite 4/5/6 job dependencies, least-privilege permissions, and coverage artifact uploads.
+- **Redesigned Documentation**: Reorganized [`README.md`](./README.md) with structured tables for APIs, configuration options, scripts, error classes, and runtime compatibility alongside quick-start, testing, development setup, and architecture documentation.
+
+### Improved
+
+- **Type Safety & Safe Object Serialization**: Fixed type-checked ESLint diagnostics across `src/` and `tests/` and introduced `formatUnknownValue()` in `src/core/shared.ts` so object payloads passed to `serializeWebSocketPayload()`, `formatSSEEvent()`, OpenAPI path parameter examples, and config errors serialize cleanly as JSON rather than `"[object Object]"`.
+- **100% Test Coverage Preserved**: Maintained **100% Statements, 100% Branches, 100% Functions, and 100% Lines** across all 32 source modules with zero coverage-ignore directives.
+
+### Removed
+
+- Removed legacy `scripts/lint.mjs`, fully superseded by ESLint v9 and Prettier.
 
 ## Full Backward Compatibility
 
-All v1.x, v2.x, v3.x, and v4.0.x fixture files (`schemaVersion: 1`), public APIs, CLI commands, and Vite plugin configurations remain backward compatible. See [`MIGRATION.md`](./MIGRATION.md) for details.
+**v4.1.1** is a drop-in patch release with zero breaking changes for v1.x–v4.1.0 consumers, fixture files (`schemaVersion: 1`), public APIs, CLI commands, and Vite plugin configurations. See [`MIGRATION.md`](./MIGRATION.md) and [`CHANGELOG.md`](./CHANGELOG.md) for full details.
 
 ## Install
 
 ```bash
-npm install -D mock-replay-harness@4.1.0
+npm install -D mock-replay-harness@4.1.1
 ```

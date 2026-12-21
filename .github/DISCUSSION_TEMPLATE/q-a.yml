@@ -1,0 +1,36 @@
+title: "[Q&A]: "
+labels:
+  - question
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Welcome to **Mock & Replay Harness Q&A**!
+
+        Use this category for usage questions, setup help, configuration advice, and troubleshooting.
+        If you have found a reproducible defect, please open a [Bug Report](https://github.com/M7moudMostafa/mock-replay-harness/issues/new?template=bug_report.yml) instead.
+
+  - type: textarea
+    id: question
+    attributes:
+      label: Question
+      description: Describe what you are trying to accomplish and where you are stuck.
+    validations:
+      required: true
+
+  - type: textarea
+    id: setup
+    attributes:
+      label: Setup & Configuration
+      description: Share your `mock-replay-harness` version, Node.js version, framework (e.g., Vite, Next.js), and relevant configuration (with secrets redacted).
+      render: typescript
+    validations:
+      required: false
+
+  - type: textarea
+    id: tried
+    attributes:
+      label: What Have You Tried?
+      description: Include any steps, CLI commands (`inspect`, `validate`), or error messages you already encountered.
+    validations:
+      required: false

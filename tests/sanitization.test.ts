@@ -229,7 +229,7 @@ describe("Automatic Secret & Sensitive Data Sanitization (v2.0.0)", () => {
           }
         }
       );
-    }) as unknown as typeof globalThis.fetch;
+    });
 
     const uninstall = installFetchHarness({
       mode: "record",

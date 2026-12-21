@@ -117,14 +117,7 @@ export function parseGraphQLDocument(source: string): ParsedGraphQLDocument {
     const ch = source[i];
 
     // Whitespace, BOM, and insignificant commas
-    if (
-      ch === " " ||
-      ch === "\t" ||
-      ch === "\n" ||
-      ch === "\r" ||
-      ch === "\uFEFF" ||
-      ch === ","
-    ) {
+    if (ch === " " || ch === "\t" || ch === "\n" || ch === "\r" || ch === "\uFEFF" || ch === ",") {
       i += 1;
       continue;
     }
@@ -244,9 +237,7 @@ export function parseGraphQLDocument(source: string): ParsedGraphQLDocument {
 
     // Numbers: IntValue / FloatValue
     if (ch === "-" || (ch >= "0" && ch <= "9")) {
-      const match = /^-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?/.exec(
-        source.slice(i)
-      );
+      const match = /^-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?/.exec(source.slice(i));
       if (!match) {
         return { ...INVALID_DOC, tokens: [], operations: [] };
       }
@@ -259,12 +250,7 @@ export function parseGraphQLDocument(source: string): ParsedGraphQLDocument {
     return { ...INVALID_DOC, tokens: [], operations: [] };
   }
 
-  if (
-    !sawSelectionSet ||
-    braceDepth !== 0 ||
-    parenDepth !== 0 ||
-    bracketDepth !== 0
-  ) {
+  if (!sawSelectionSet || braceDepth !== 0 || parenDepth !== 0 || bracketDepth !== 0) {
     return { ...INVALID_DOC, tokens: [], operations: [] };
   }
 
@@ -339,9 +325,7 @@ function formatCanonicalTokens(tokens: readonly GraphQLToken[]): string {
         (prev.type === "string" && isWordToken(cur)) ||
         (isWordToken(prev) && cur.type === "spread") ||
         (prev.type === "spread" && cur.type === "name" && cur.value === "on") ||
-        (prev.type === "punct" &&
-          (prev.value === ")" || prev.value === "]") &&
-          isWordToken(cur));
+        (prev.type === "punct" && (prev.value === ")" || prev.value === "]") && isWordToken(cur));
       if (needsSpace) {
         out += " ";
       }
@@ -685,7 +669,9 @@ export function createGraphQLProtocolMatcher(
      */
     resolveBatchFallback(
       rawInput: RequestInput,
-      resolveSingle: (subInput: RequestInput) => { entry: { response: RecordedResponse } | null } | null
+      resolveSingle: (
+        subInput: RequestInput
+      ) => { entry: { response: RecordedResponse } | null } | null
     ): RecordedResponse | null {
       if (!cfg.resolveBatchFromIndividual) return null;
       const detection = detectGraphQLRequest(rawInput, cfg);

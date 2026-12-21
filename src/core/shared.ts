@@ -13,6 +13,16 @@ export function isPlainObject(value: unknown): value is Record<string, unknown> 
 }
 
 /**
+ * Converts a non-nullish unknown value into a readable string without producing "[object Object]".
+ */
+export function formatUnknownValue(value: unknown): string {
+  if (typeof value === "object") {
+    return JSON.stringify(value);
+  }
+  return `${value as string | number | boolean}`;
+}
+
+/**
  * Recursively clones plain objects and arrays while protecting against circular references.
  */
 export function cloneDeep<T>(value: T, seen = new WeakSet<object>()): T {
@@ -24,7 +34,7 @@ export function cloneDeep<T>(value: T, seen = new WeakSet<object>()): T {
   }
   seen.add(value);
   if (Array.isArray(value)) {
-    return value.map((item) => cloneDeep(item, seen)) as unknown as T;
+    return (value as unknown[]).map((item) => cloneDeep(item, seen)) as unknown as T;
   }
   const copy: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(value)) {

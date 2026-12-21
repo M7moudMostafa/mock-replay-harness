@@ -174,7 +174,17 @@ describe("Developer Experience, CLI Init & Stability (v3/v4)", () => {
 
     const initOut1 = execFileSync(
       process.execPath,
-      [cliPath, "init", "--yes", "--dir", projWithVite, "--mode", "auto", "--fixtures-dir", "./fixtures"],
+      [
+        cliPath,
+        "init",
+        "--yes",
+        "--dir",
+        projWithVite,
+        "--mode",
+        "auto",
+        "--fixtures-dir",
+        "./fixtures"
+      ],
       { encoding: "utf-8" }
     );
 
@@ -183,7 +193,9 @@ describe("Developer Experience, CLI Init & Stability (v3/v4)", () => {
     expect(fs.readFileSync(path.join(projWithVite, "vite.config.js"), "utf-8")).toBe(
       existingViteContent
     );
-    expect(fs.existsSync(path.join(projWithVite, "fixtures", "mock-replay-session.json"))).toBe(true);
+    expect(fs.existsSync(path.join(projWithVite, "fixtures", "mock-replay-session.json"))).toBe(
+      true
+    );
     expect(fs.existsSync(path.join(projWithVite, "mock-replay.config.js"))).toBe(true);
 
     const initOutAgain = execFileSync(
@@ -260,8 +272,8 @@ describe("Developer Experience, CLI Init & Stability (v3/v4)", () => {
     const dir = makeTempDir("mrh-concurrent-");
 
     globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init: RequestInit = {}) => {
-      const url = String(input);
-      const body = init.body ? JSON.parse(String(init.body)) : null;
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      const body = typeof init.body === "string" ? JSON.parse(init.body) : null;
       if (url.endsWith("/rpc")) {
         return new Response(
           JSON.stringify({
@@ -282,7 +294,7 @@ describe("Developer Experience, CLI Init & Stability (v3/v4)", () => {
         status: 200,
         headers: { "Content-Type": "application/json" }
       });
-    }) as unknown as typeof globalThis.fetch;
+    });
 
     const serverHarness = installServerHarness({
       mode: "auto",
@@ -322,7 +334,7 @@ describe("Developer Experience, CLI Init & Stability (v3/v4)", () => {
       });
       serverHarness.uninstall();
 
-      globalThis.fetch = offlineSpy as unknown as typeof globalThis.fetch;
+      globalThis.fetch = offlineSpy;
       const replayHarness = installServerHarness({
         mode: "replay",
         fixturesDir: dir
@@ -375,7 +387,7 @@ describe("Developer Experience, CLI Init & Stability (v3/v4)", () => {
     }
 
     const rawFetch = vi.fn(async () => new Response("live-passthrough", { status: 200 }));
-    globalThis.fetch = rawFetch as unknown as typeof globalThis.fetch;
+    globalThis.fetch = rawFetch;
     const uninstallPass = installFetchHarness({ mode: "passthrough" });
     try {
       const res = await fetch("http://localhost:3000/anything");

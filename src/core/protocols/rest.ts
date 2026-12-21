@@ -1,8 +1,4 @@
-import {
-  appendMatchedHeadersToSignature,
-  normalizeRequest,
-  normalizeUrl
-} from "../normalize.js";
+import { appendMatchedHeadersToSignature, normalizeRequest, normalizeUrl } from "../normalize.js";
 import type {
   FixtureEntry,
   NormalizedMatchingConfig,
@@ -71,9 +67,7 @@ export function createRestProtocolMatcher(): ProtocolMatcher {
             `same path "${incPath}", different query params (${recorded.url} vs ${incoming.url})`
           );
         } else {
-          reasons.push(
-            `different URL (recorded "${recorded.url}" vs received "${incoming.url}")`
-          );
+          reasons.push(`different URL (recorded "${recorded.url}" vs received "${incoming.url}")`);
         }
       }
       if (incoming.method !== recorded.method) {

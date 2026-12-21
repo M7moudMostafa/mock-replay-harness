@@ -1,6 +1,12 @@
 # Migration Guide
 
-Mock & Replay Harness prioritizes backward compatibility across releases. Existing v1.x, v2.x, v3.x, and v4.0.x fixture files (`schemaVersion: 1`) and public APIs continue to work seamlessly in **v4.1.0**.
+Mock & Replay Harness prioritizes backward compatibility across releases. Existing v1.x, v2.x, v3.x, and v4.x fixture files (`schemaVersion: 1`) and public APIs continue to work seamlessly in **v4.1.1**.
+
+---
+
+## Upgrading from v4.1.0 → v4.1.1
+
+No breaking changes — drop-in patch release upgrading repository developer tooling (ESLint v9, Prettier, EditorConfig, Husky, `lint-staged`, Commitlint), GitHub Actions CI workflows, community/contributor templates, and redesigned documentation, while improving JSON serialization of non-string object inputs in `serializeWebSocketPayload()` and `formatSSEEvent()`.
 
 ---
 
@@ -51,14 +57,14 @@ You can now import `mockReplay` directly from `mock-replay-harness` and pass `fi
 import { mockReplayVitePlugin } from "mock-replay-harness/vite";
 mockReplayVitePlugin({
   mode: process.env.MOCK_REPLAY_MODE || "replay",
-  fixtureFile: "fixtures/mock-replay-session.json",
+  fixtureFile: "fixtures/mock-replay-session.json"
 });
 
 // Recommended in v4.0.0
 import { mockReplay } from "mock-replay-harness";
 mockReplay({
   mode: "auto",
-  fixturesDir: "./fixtures",
+  fixturesDir: "./fixtures"
 });
 ```
 
@@ -72,7 +78,7 @@ If a test suite or app only wants HTTP interception:
 installHarness({
   mode: "replay",
   fixtures,
-  realtime: false, // or { websocket: false, sse: false }
+  realtime: false // or { websocket: false, sse: false }
 });
 ```
 
@@ -97,8 +103,8 @@ installHarness({
   fixtures: legacyV2Fixtures,
   protocols: {
     jsonRpc: false,
-    graphql: false,
-  },
+    graphql: false
+  }
 });
 ```
 

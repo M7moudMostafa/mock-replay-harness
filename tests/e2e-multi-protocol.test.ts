@@ -33,94 +33,101 @@ function startMultiProtocolServer(): Promise<{
   let requests = 0;
   const sockets = new Set<Socket>();
 
-  const server = http.createServer(async (req, res) => {
-    requests += 1;
-    const raw = await readBody(req);
-    const parsedUrl = new URL(req.url || "/", "http://127.0.0.1");
+  const server = http.createServer((req, res) => {
+    void (async () => {
+      requests += 1;
+      const raw = await readBody(req);
+      const parsedUrl = new URL(req.url || "/", "http://127.0.0.1");
 
-    if (req.method === "GET" && parsedUrl.pathname === "/api/users") {
-      res.writeHead(200, { "Content-Type": "application/json" });
-      res.end(JSON.stringify({ users: [{ id: 1, name: "Ada" }] }));
-      return;
-    }
+      if (req.method === "GET" && parsedUrl.pathname === "/api/users") {
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ users: [{ id: 1, name: "Ada" }] }));
+        return;
+      }
 
-    if (req.method === "POST" && parsedUrl.pathname === "/rpc") {
-      const payload = JSON.parse(raw);
+      if (req.method === "POST" && parsedUrl.pathname === "/rpc") {
+        const payload = JSON.parse(raw);
 
-      const handleCall = (call: {
-        method: string;
-        params?: { region?: string } | number[];
-        id?: string | number;
-      }) => {
-        if (!("id" in call)) return null;
-        if (call.method === "getDeviceInfo") {
+        const handleCall = (call: {
+          method: string;
+          params?: { region?: string } | number[];
+          id?: string | number;
+        }) => {
+          if (!("id" in call)) return null;
+          if (call.method === "getDeviceInfo") {
+            return {
+              jsonrpc: "2.0",
+              result: {
+                model: "Pro-X",
+                region: (call.params as { region?: string })?.region || "us"
+              },
+              id: call.id
+            };
+          }
+          if (call.method === "sum") {
+            const total = ((call.params as number[]) || []).reduce((a, b) => a + b, 0);
+            return { jsonrpc: "2.0", result: total, id: call.id };
+          }
           return {
             jsonrpc: "2.0",
-            result: { model: "Pro-X", region: (call.params as { region?: string })?.region || "us" },
+            error: { code: -32601, message: `Method not found: ${call.method}` },
             id: call.id
           };
-        }
-        if (call.method === "sum") {
-          const total = ((call.params as number[]) || []).reduce((a, b) => a + b, 0);
-          return { jsonrpc: "2.0", result: total, id: call.id };
-        }
-        return {
-          jsonrpc: "2.0",
-          error: { code: -32601, message: `Method not found: ${call.method}` },
-          id: call.id
         };
-      };
 
-      if (Array.isArray(payload)) {
-        const out = payload.map(handleCall).filter((x) => x !== null);
-        if (out.length === 0) {
+        if (Array.isArray(payload)) {
+          const out = payload.map(handleCall).filter((x) => x !== null);
+          if (out.length === 0) {
+            res.writeHead(204);
+            res.end();
+            return;
+          }
+          res.writeHead(200, { "Content-Type": "application/json" });
+          res.end(JSON.stringify(out));
+          return;
+        }
+
+        const reply = handleCall(payload);
+        if (reply === null) {
           res.writeHead(204);
           res.end();
           return;
         }
         res.writeHead(200, { "Content-Type": "application/json" });
-        res.end(JSON.stringify(out));
+        res.end(JSON.stringify(reply));
         return;
       }
 
-      const reply = handleCall(payload);
-      if (reply === null) {
-        res.writeHead(204);
-        res.end();
+      if (req.method === "POST" && parsedUrl.pathname === "/graphql") {
+        const payload = JSON.parse(raw);
+        const executeGql = (op: { query: string; variables?: Record<string, unknown> }) => {
+          if (op.query.includes("GetMovies")) {
+            return {
+              data: {
+                movies: [{ id: "m1", title: "Dune", genre: op.variables?.genre || "sci-fi" }]
+              }
+            };
+          }
+          if (op.query.includes("RateMovie")) {
+            return {
+              data: { rateMovie: { id: op.variables?.id, score: op.variables?.score } }
+            };
+          }
+          return { data: null, errors: [{ message: "Unknown GraphQL operation" }] };
+        };
+
+        res.writeHead(200, { "Content-Type": "application/json" });
+        if (Array.isArray(payload)) {
+          res.end(JSON.stringify(payload.map(executeGql)));
+        } else {
+          res.end(JSON.stringify(executeGql(payload)));
+        }
         return;
       }
-      res.writeHead(200, { "Content-Type": "application/json" });
-      res.end(JSON.stringify(reply));
-      return;
-    }
 
-    if (req.method === "POST" && parsedUrl.pathname === "/graphql") {
-      const payload = JSON.parse(raw);
-      const executeGql = (op: { query: string; variables?: Record<string, unknown> }) => {
-        if (op.query.includes("GetMovies")) {
-          return {
-            data: { movies: [{ id: "m1", title: "Dune", genre: op.variables?.genre || "sci-fi" }] }
-          };
-        }
-        if (op.query.includes("RateMovie")) {
-          return {
-            data: { rateMovie: { id: op.variables?.id, score: op.variables?.score } }
-          };
-        }
-        return { data: null, errors: [{ message: "Unknown GraphQL operation" }] };
-      };
-
-      res.writeHead(200, { "Content-Type": "application/json" });
-      if (Array.isArray(payload)) {
-        res.end(JSON.stringify(payload.map(executeGql)));
-      } else {
-        res.end(JSON.stringify(executeGql(payload)));
-      }
-      return;
-    }
-
-    res.writeHead(404, { "Content-Type": "application/json" });
-    res.end(JSON.stringify({ error: "Not Found" }));
+      res.writeHead(404, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ error: "Not Found" }));
+    })();
   });
 
   server.on("connection", (socket) => {

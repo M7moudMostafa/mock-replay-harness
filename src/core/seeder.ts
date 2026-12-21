@@ -1,6 +1,6 @@
 import { buildRequestSignature, createRequestMatcher } from "./matcher.js";
 import { createSanitizer } from "./sanitizer.js";
-import { isPlainObject, normalizeHeaders } from "./shared.js";
+import { formatUnknownValue, isPlainObject, normalizeHeaders } from "./shared.js";
 import type {
   FixtureEntry,
   OpenApiImportOptions,
@@ -9,15 +9,7 @@ import type {
   SeedFixtureOptions
 } from "./types.js";
 
-const HTTP_METHODS = new Set([
-  "get",
-  "post",
-  "put",
-  "patch",
-  "delete",
-  "head",
-  "options"
-]);
+const HTTP_METHODS = new Set(["get", "post", "put", "patch", "delete", "head", "options"]);
 
 interface OpenApiSchemaNode {
   $ref?: string;
@@ -124,9 +116,7 @@ function synthesizeFromSchema(
     const nextSeen = new Set(seenRefs);
     nextSeen.add(node.$ref);
     const resolved = resolveRef(spec, node.$ref);
-    return isPlainObject(resolved)
-      ? synthesizeFromSchema(spec, resolved as OpenApiSchemaNode, nextSeen)
-      : {};
+    return isPlainObject(resolved) ? synthesizeFromSchema(spec, resolved, nextSeen) : {};
   }
 
   if (node.example !== undefined) {
@@ -163,7 +153,7 @@ function synthesizeFromSchema(
     const obj: Record<string, unknown> = {};
     if (isPlainObject(node.properties)) {
       for (const [key, propSchema] of Object.entries(node.properties)) {
-        obj[key] = synthesizeFromSchema(spec, propSchema as OpenApiSchemaNode, seenRefs);
+        obj[key] = synthesizeFromSchema(spec, propSchema, seenRefs);
       }
     }
     return obj;
@@ -219,7 +209,7 @@ function materializePathParams(
         param.example ??
         param.schema?.example ??
         (param.schema?.type === "integer" || param.schema?.type === "number" ? "1" : "123");
-      paramMap.set(param.name, String(sample));
+      paramMap.set(param.name, formatUnknownValue(sample));
     }
   }
 
@@ -469,10 +459,7 @@ export function generateFixturesFromOpenApi(
         for (const variant of variants) {
           let scenario = explicitScenario;
           if (!scenario) {
-            if (
-              variant.scenarioHint !== "default" &&
-              variant.scenarioHint !== "success"
-            ) {
+            if (variant.scenarioHint !== "default" && variant.scenarioHint !== "success") {
               scenario = variant.scenarioHint;
             } else if (numericStatus >= 400) {
               scenario = "error";

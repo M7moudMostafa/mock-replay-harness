@@ -112,7 +112,7 @@ describe("Server-Sent Events (EventSource) Interceptor (v4.0.0)", () => {
         es.onerror = () => liveLog.push({ type: "error" });
         es.onmessage = (ev) => liveLog.push({ type: "message", data: ev.data, id: ev.lastEventId });
         es.addEventListener("stock-tick", (rawEv) => {
-          const ev = rawEv as MessageEvent;
+          const ev = rawEv;
           liveLog.push({ type: "stock-tick", data: ev.data, id: ev.lastEventId });
           if (ev.lastEventId === "3") {
             es.close();
@@ -165,7 +165,7 @@ describe("Server-Sent Events (EventSource) Interceptor (v4.0.0)", () => {
           replayLog.push({ type: "message", data: JSON.parse(ev.data), id: ev.lastEventId });
         };
         es.addEventListener("stock-tick", (rawEv) => {
-          const ev = rawEv as MessageEvent;
+          const ev = rawEv;
           replayLog.push({ type: "stock-tick", data: JSON.parse(ev.data), id: ev.lastEventId });
           if (ev.lastEventId === "3") {
             resolve();
@@ -279,7 +279,7 @@ describe("Server-Sent Events (EventSource) Interceptor (v4.0.0)", () => {
         new Promise<void>((resolve) => {
           const esB = new EventSource("http://localhost:3000/stream/b");
           esB.addEventListener("ping", (rawEv) => {
-            gotB.push((rawEv as MessageEvent).data);
+            gotB.push(rawEv.data);
             resolve();
           });
         })

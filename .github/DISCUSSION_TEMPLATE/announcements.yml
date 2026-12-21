@@ -1,0 +1,22 @@
+title: "[Announcement]: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Maintainer announcements for releases, roadmap milestones, deprecation notices, and community updates.
+
+  - type: textarea
+    id: summary
+    attributes:
+      label: Summary
+      description: Provide a clear overview of the release or project update.
+    validations:
+      required: true
+
+  - type: textarea
+    id: details
+    attributes:
+      label: Details & Links
+      description: Include changelog links, migration notes, and callouts for community feedback.
+    validations:
+      required: false

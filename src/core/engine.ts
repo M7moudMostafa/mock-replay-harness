@@ -1,10 +1,7 @@
 import { VALID_MODES, normalizeConfig } from "./config.js";
 import { createLogger } from "./logger.js";
 import { createRequestMatcher, shouldInterceptUrl } from "./matcher.js";
-import {
-  RealtimeSessionManager,
-  type RealtimeFilterOptions
-} from "./realtime/manager.js";
+import { RealtimeSessionManager, type RealtimeFilterOptions } from "./realtime/manager.js";
 import { createSanitizer, normalizeHeaders } from "./sanitizer.js";
 import { SessionManager, type ReplaySession, type ReplaySessionOptions } from "./session.js";
 import {
@@ -221,7 +218,9 @@ export class MockReplayEngine {
       getHistory: () => session.getHistory(),
       getStats: () => session.getStats(),
       getState: ((key?: string) =>
-        key === undefined ? session.getState() : session.getState(key)) as ReplaySessionHandle["getState"],
+        key === undefined
+          ? session.getState()
+          : session.getState(key)) as ReplaySessionHandle["getState"],
       setState: (key: string, value: unknown) => session.setState(key, value),
       deleteState: (key: string) => session.deleteState(key)
     };
@@ -381,8 +380,7 @@ export class MockReplayEngine {
     }
 
     const defaultMatches = entries.filter(
-      (item) =>
-        item.scenario === undefined || item.scenario === null || item.scenario === "default"
+      (item) => item.scenario === undefined || item.scenario === null || item.scenario === "default"
     );
     return sortCandidates(defaultMatches);
   }
@@ -605,8 +603,7 @@ export class MockReplayEngine {
     if (!this.sequencingConfig.enabled) {
       const existingIndex = bucket.findIndex(
         (item) =>
-          (item.sessionId ?? null) === entrySession &&
-          (item.scenario ?? null) === entryScenario
+          (item.sessionId ?? null) === entrySession && (item.scenario ?? null) === entryScenario
       );
       if (existingIndex >= 0) {
         bucket[existingIndex] = entry;

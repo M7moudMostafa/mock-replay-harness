@@ -35,7 +35,7 @@ describe("Node Server Harness (Next.js App Router / SSR)", () => {
         headers: { "Content-Type": "application/json" }
       });
     });
-    globalThis.fetch = liveSpy as unknown as typeof globalThis.fetch;
+    globalThis.fetch = liveSpy;
 
     const recordHarness = installServerHarness({
       mode: "record",
@@ -63,7 +63,7 @@ describe("Node Server Harness (Next.js App Router / SSR)", () => {
     const offlineSpy = vi.fn(() => {
       throw new Error("Server offline — must never hit real network!");
     });
-    globalThis.fetch = offlineSpy as unknown as typeof globalThis.fetch;
+    globalThis.fetch = offlineSpy;
 
     const replayHarness = installServerHarness({
       mode: "replay",

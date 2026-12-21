@@ -56,8 +56,7 @@ async function buildCjsFile(srcFile) {
     ...(usesImportMetaUrl
       ? {
           define: { "import.meta.url": "__mrhImportMetaUrl" },
-          banner:
-            'const __mrhImportMetaUrl = require("node:url").pathToFileURL(__filename).href;'
+          banner: 'const __mrhImportMetaUrl = require("node:url").pathToFileURL(__filename).href;'
         }
       : {})
   });

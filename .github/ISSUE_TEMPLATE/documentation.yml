@@ -1,0 +1,29 @@
+name: Documentation Improvement
+description: Suggest fixes, clarifications, or new examples for the documentation.
+title: "[Docs]: "
+labels: ["documentation"]
+body:
+  - type: input
+    id: location
+    attributes:
+      label: Document or Section
+      description: Which file, heading, or example needs improvement?
+      placeholder: "e.g., README.md — WebSocket Support"
+    validations:
+      required: true
+
+  - type: textarea
+    id: issue
+    attributes:
+      label: What Needs Improvement?
+      description: Explain what is missing, outdated, ambiguous, or incorrect.
+    validations:
+      required: true
+
+  - type: textarea
+    id: suggestion
+    attributes:
+      label: Suggested Change
+      description: Share proposed wording, examples, or links if you have them.
+    validations:
+      required: false

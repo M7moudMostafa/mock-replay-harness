@@ -1,0 +1,50 @@
+name: Feature Request
+description: Propose a new feature, protocol capability, or API improvement.
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Have an early-stage idea you want to brainstorm first? Consider opening an [Ideas Discussion](https://github.com/M7moudMostafa/mock-replay-harness/discussions/categories/ideas).
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem Being Solved
+      description: Describe the workflow gap, limitation, or friction point you are encountering.
+    validations:
+      required: true
+
+  - type: textarea
+    id: solution
+    attributes:
+      label: Proposed Solution
+      description: Describe the API, configuration option, CLI command, or behavior you would like to see (include a brief usage example if helpful).
+    validations:
+      required: true
+
+  - type: textarea
+    id: benefits
+    attributes:
+      label: Expected Benefits
+      description: Who benefits from this change and how does it improve developer experience, determinism, or reliability?
+    validations:
+      required: true
+
+  - type: textarea
+    id: compatibility
+    attributes:
+      label: Compatibility & Architectural Considerations
+      description: "Note any potential impact on existing fixtures (`schemaVersion: 1`), public APIs, browser-safe module boundaries, or the zero-runtime-dependency policy."
+      placeholder: "e.g., Backward compatible additive option; zero runtime dependencies; browser-safe."
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives Considered
+      description: Describe any workarounds, custom matchers, or alternative designs you evaluated.
+    validations:
+      required: false

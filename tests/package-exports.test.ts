@@ -174,8 +174,11 @@ export {
     expect(v1Engine.matchHeaders).toEqual(["x-tenant"]);
     expect(v1Engine.redactKeys).toEqual(["mySecret"]);
     expect(
-      v1Engine.findMatch({ method: "GET", url: "/api/v1?nonce=999", headers: { "X-Tenant": "acme" } })
-        .entry.response.body
+      v1Engine.findMatch({
+        method: "GET",
+        url: "/api/v1?nonce=999",
+        headers: { "X-Tenant": "acme" }
+      }).entry.response.body
     ).toEqual({ legacy: true });
   });
 });

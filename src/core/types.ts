@@ -44,10 +44,7 @@ export interface JsonPathDescendToken {
 }
 
 export type JsonPathToken =
-  | JsonPathKeyToken
-  | JsonPathIndexToken
-  | JsonPathWildcardToken
-  | JsonPathDescendToken;
+  JsonPathKeyToken | JsonPathIndexToken | JsonPathWildcardToken | JsonPathDescendToken;
 
 export interface CompiledRegexRule {
   regex: RegExp;
@@ -137,20 +134,15 @@ export interface FixtureFileSchema {
   realtimeSessions?: RealtimeSessionRecord[];
 }
 
-export type FixturesInput = FixtureEntry[] | { fixtures: FixtureEntry[]; realtimeSessions?: RealtimeSessionRecord[] };
+export type FixturesInput =
+  FixtureEntry[] | { fixtures: FixtureEntry[]; realtimeSessions?: RealtimeSessionRecord[] };
 
 // ---------------------------------------------------------------------------
 // Real-Time (WebSocket & SSE) Types
 // ---------------------------------------------------------------------------
 
 export type RealtimeEventType =
-  | "open"
-  | "send"
-  | "message"
-  | "event"
-  | "error"
-  | "close"
-  | "reconnect";
+  "open" | "send" | "message" | "event" | "error" | "close" | "reconnect";
 
 export interface RealtimeEvent {
   seq?: number;
@@ -224,16 +216,10 @@ export interface RealtimeSessionInput {
 }
 
 export type RealtimeSessionsInput =
-  | RealtimeSessionRecord[]
-  | { realtimeSessions: RealtimeSessionRecord[] };
+  RealtimeSessionRecord[] | { realtimeSessions: RealtimeSessionRecord[] };
 
 export type SchedulerStatus =
-  | "idle"
-  | "running"
-  | "paused"
-  | "waiting-outgoing"
-  | "completed"
-  | "stopped";
+  "idle" | "running" | "paused" | "waiting-outgoing" | "completed" | "stopped";
 
 export interface SchedulerState {
   status: SchedulerStatus;
@@ -410,7 +396,9 @@ export interface CustomProtocolMatcherObject {
   ) => FixtureEntry;
   resolveBatchFallback?: (
     rawInput: RequestInput,
-    resolveSingle: (subInput: RequestInput) => { entry: { response: RecordedResponse } | null } | null
+    resolveSingle: (
+      subInput: RequestInput
+    ) => { entry: { response: RecordedResponse } | null } | null
   ) => RecordedResponse | null;
   formatLabel?: (
     request: RequestInput,
@@ -447,7 +435,9 @@ export interface ProtocolMatcher {
   ) => FixtureEntry;
   resolveBatchFallback?: (
     rawInput: RequestInput,
-    resolveSingle: (subInput: RequestInput) => { entry: { response: RecordedResponse } | null } | null
+    resolveSingle: (
+      subInput: RequestInput
+    ) => { entry: { response: RecordedResponse } | null } | null
   ) => RecordedResponse | null;
   formatLabel(
     input: RequestInput,
@@ -927,11 +917,7 @@ export interface EngineStats {
 export interface ReplaySessionHandle {
   readonly id: string;
   findMatch<TResBody = unknown>(input: RequestInput): MatchResult<TResBody>;
-  record(
-    input: RequestInput,
-    response: ResponseInput,
-    durationMs?: number
-  ): Promise<FixtureEntry>;
+  record(input: RequestInput, response: ResponseInput, durationMs?: number): Promise<FixtureEntry>;
   reset(): void;
   resetSequence(signature?: string): void;
   getOccurrenceCount(signature: string): number;

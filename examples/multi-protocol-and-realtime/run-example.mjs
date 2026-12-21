@@ -5,11 +5,7 @@
  * Run with: node examples/multi-protocol-and-realtime/run-example.mjs
  */
 import assert from "node:assert/strict";
-import {
-  MockReplayEngine,
-  RealtimeScheduler,
-  installFetchHarness
-} from "../../dist/esm/index.js";
+import { MockReplayEngine, RealtimeScheduler, installFetchHarness } from "../../dist/esm/index.js";
 
 export async function runMultiProtocolExample() {
   const originalFetch = globalThis.fetch;
@@ -92,7 +88,8 @@ export async function runMultiProtocolExample() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          query: "# reformatted\nquery GetMovies($genre: String) {\n  movies(genre: $genre) { id, title }\n}",
+          query:
+            "# reformatted\nquery GetMovies($genre: String) {\n  movies(genre: $genre) { id, title }\n}",
           variables: { genre: "sci-fi" }
         })
       })
@@ -105,8 +102,18 @@ export async function runMultiProtocolExample() {
       const scheduler = new RealtimeScheduler(
         [
           { seq: 0, type: "open", offsetMs: 0 },
-          { seq: 1, type: "message", offsetMs: 250, data: JSON.stringify({ ticker: "MRH", price: 42 }) },
-          { seq: 2, type: "message", offsetMs: 750, data: JSON.stringify({ ticker: "MRH", price: 45 }) },
+          {
+            seq: 1,
+            type: "message",
+            offsetMs: 250,
+            data: JSON.stringify({ ticker: "MRH", price: 42 })
+          },
+          {
+            seq: 2,
+            type: "message",
+            offsetMs: 750,
+            data: JSON.stringify({ ticker: "MRH", price: 45 })
+          },
           { seq: 3, type: "close", offsetMs: 1000, code: 1000 }
         ],
         {

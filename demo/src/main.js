@@ -129,7 +129,12 @@ document.getElementById("btn-fetch-users").addEventListener("click", async () =>
   try {
     const res = await fetch(`/api/users?role=all&_t=${Date.now()}`);
     const data = await res.json();
-    renderResult("GET /api/users (fetch)", res.status, res.headers.get("x-mock-replay-harness"), data);
+    renderResult(
+      "GET /api/users (fetch)",
+      res.status,
+      res.headers.get("x-mock-replay-harness"),
+      data
+    );
   } catch (err) {
     renderOutput({ error: err.message });
   }
@@ -326,7 +331,12 @@ document.getElementById("btn-sanitization").addEventListener("click", async () =
 document.getElementById("btn-crud-me").addEventListener("click", async () => {
   try {
     const res = await fetch("/api/users/me");
-    renderResult("GET /api/users/me", res.status, res.headers.get("x-mock-replay-harness"), await res.json());
+    renderResult(
+      "GET /api/users/me",
+      res.status,
+      res.headers.get("x-mock-replay-harness"),
+      await res.json()
+    );
   } catch (err) {
     renderOutput({ error: err.message });
   }
@@ -339,7 +349,12 @@ document.getElementById("btn-crud-create").addEventListener("click", async () =>
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ title: "Stateful Demo Item" })
     });
-    renderResult("POST /api/items", res.status, res.headers.get("x-mock-replay-harness"), await res.json());
+    renderResult(
+      "POST /api/items",
+      res.status,
+      res.headers.get("x-mock-replay-harness"),
+      await res.json()
+    );
   } catch (err) {
     renderOutput({ error: err.message });
   }
@@ -348,7 +363,12 @@ document.getElementById("btn-crud-create").addEventListener("click", async () =>
 document.getElementById("btn-crud-read").addEventListener("click", async () => {
   try {
     const res = await fetch("/api/items/123");
-    renderResult("GET /api/items/123", res.status, res.headers.get("x-mock-replay-harness"), await res.json());
+    renderResult(
+      "GET /api/items/123",
+      res.status,
+      res.headers.get("x-mock-replay-harness"),
+      await res.json()
+    );
   } catch (err) {
     renderOutput({ error: err.message });
   }
@@ -361,7 +381,12 @@ document.getElementById("btn-crud-update").addEventListener("click", async () =>
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ title: "Stateful Demo Item (Updated)", status: "published" })
     });
-    renderResult("PUT /api/items/123", res.status, res.headers.get("x-mock-replay-harness"), await res.json());
+    renderResult(
+      "PUT /api/items/123",
+      res.status,
+      res.headers.get("x-mock-replay-harness"),
+      await res.json()
+    );
   } catch (err) {
     renderOutput({ error: err.message });
   }
@@ -370,7 +395,12 @@ document.getElementById("btn-crud-update").addEventListener("click", async () =>
 document.getElementById("btn-crud-delete").addEventListener("click", async () => {
   try {
     const res = await fetch("/api/items/123", { method: "DELETE" });
-    renderResult("DELETE /api/items/123", res.status, res.headers.get("x-mock-replay-harness"), null);
+    renderResult(
+      "DELETE /api/items/123",
+      res.status,
+      res.headers.get("x-mock-replay-harness"),
+      null
+    );
   } catch (err) {
     renderOutput({ error: err.message });
   }
@@ -394,36 +424,76 @@ document.getElementById("btn-crud-all").addEventListener("click", async () => {
       },
       body: JSON.stringify({ username: "ada", password: "ultra-secret-password" })
     });
-    steps.push({ step: "1. POST /api/auth/login", status: loginRes.status, replayed: loginRes.headers.get("x-mock-replay-harness") === "hit", body: await loginRes.json() });
+    steps.push({
+      step: "1. POST /api/auth/login",
+      status: loginRes.status,
+      replayed: loginRes.headers.get("x-mock-replay-harness") === "hit",
+      body: await loginRes.json()
+    });
 
     const meRes = await fetch("/api/users/me");
-    steps.push({ step: "2. GET /api/users/me", status: meRes.status, replayed: meRes.headers.get("x-mock-replay-harness") === "hit", body: await meRes.json() });
+    steps.push({
+      step: "2. GET /api/users/me",
+      status: meRes.status,
+      replayed: meRes.headers.get("x-mock-replay-harness") === "hit",
+      body: await meRes.json()
+    });
 
     const createRes = await fetch("/api/items", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ title: "Stateful Demo Item" })
     });
-    steps.push({ step: "3. POST /api/items", status: createRes.status, replayed: createRes.headers.get("x-mock-replay-harness") === "hit", body: await createRes.json() });
+    steps.push({
+      step: "3. POST /api/items",
+      status: createRes.status,
+      replayed: createRes.headers.get("x-mock-replay-harness") === "hit",
+      body: await createRes.json()
+    });
 
     const read1Res = await fetch("/api/items/123");
-    steps.push({ step: "4. GET /api/items/123 (after create)", status: read1Res.status, replayed: read1Res.headers.get("x-mock-replay-harness") === "hit", body: await read1Res.json() });
+    steps.push({
+      step: "4. GET /api/items/123 (after create)",
+      status: read1Res.status,
+      replayed: read1Res.headers.get("x-mock-replay-harness") === "hit",
+      body: await read1Res.json()
+    });
 
     const updateRes = await fetch("/api/items/123", {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ title: "Stateful Demo Item (Updated)", status: "published" })
     });
-    steps.push({ step: "5. PUT /api/items/123", status: updateRes.status, replayed: updateRes.headers.get("x-mock-replay-harness") === "hit", body: await updateRes.json() });
+    steps.push({
+      step: "5. PUT /api/items/123",
+      status: updateRes.status,
+      replayed: updateRes.headers.get("x-mock-replay-harness") === "hit",
+      body: await updateRes.json()
+    });
 
     const read2Res = await fetch("/api/items/123");
-    steps.push({ step: "6. GET /api/items/123 (after update)", status: read2Res.status, replayed: read2Res.headers.get("x-mock-replay-harness") === "hit", body: await read2Res.json() });
+    steps.push({
+      step: "6. GET /api/items/123 (after update)",
+      status: read2Res.status,
+      replayed: read2Res.headers.get("x-mock-replay-harness") === "hit",
+      body: await read2Res.json()
+    });
 
     const delRes = await fetch("/api/items/123", { method: "DELETE" });
-    steps.push({ step: "7. DELETE /api/items/123", status: delRes.status, replayed: delRes.headers.get("x-mock-replay-harness") === "hit", body: null });
+    steps.push({
+      step: "7. DELETE /api/items/123",
+      status: delRes.status,
+      replayed: delRes.headers.get("x-mock-replay-harness") === "hit",
+      body: null
+    });
 
     const read3Res = await fetch("/api/items/123");
-    steps.push({ step: "8. GET /api/items/123 (after delete)", status: read3Res.status, replayed: read3Res.headers.get("x-mock-replay-harness") === "hit", body: await read3Res.json() });
+    steps.push({
+      step: "8. GET /api/items/123 (after delete)",
+      status: read3Res.status,
+      replayed: read3Res.headers.get("x-mock-replay-harness") === "hit",
+      body: await read3Res.json()
+    });
 
     renderOutput({
       workflow: "Full Stateful Auth + CRUD Lifecycle",

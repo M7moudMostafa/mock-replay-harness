@@ -135,7 +135,7 @@ function resolveSpeedFromEnv(
 }
 
 function readJsonBody(req: IncomingMessage): Promise<Record<string, unknown>> {
-  return new Promise((resolve, reject) => {
+  return new Promise((resolve, reject: (reason: Error) => void) => {
     let body = "";
     req.on("data", (chunk: Buffer | string) => {
       body += chunk.toString();
@@ -144,7 +144,7 @@ function readJsonBody(req: IncomingMessage): Promise<Record<string, unknown>> {
       try {
         resolve(body ? (JSON.parse(body) as Record<string, unknown>) : {});
       } catch (err) {
-        reject(err);
+        reject(err as Error);
       }
     });
     req.on("error", reject);
@@ -157,8 +157,7 @@ function createVitePlugin(
 ): MockReplayVitePlugin {
   const enabled = options.enabled ?? true;
   const mode = resolveMode(options.mode, defaultMode);
-  const scenarioFromEnv =
-    process.env.MOCK_REPLAY_SCENARIO || process.env.VITE_MOCK_REPLAY_SCENARIO;
+  const scenarioFromEnv = process.env.MOCK_REPLAY_SCENARIO || process.env.VITE_MOCK_REPLAY_SCENARIO;
   const fixturesDir =
     options.fixturesDir ??
     (!options.fixtureFile ? process.env.MOCK_REPLAY_FIXTURES_DIR : undefined);
@@ -202,16 +201,14 @@ function createVitePlugin(
     exclude: excludePatterns
   });
 
-  const interceptWebSocket =
-    options.interceptWebSocket ?? normalized.realtime.websocket.enabled;
+  const interceptWebSocket = options.interceptWebSocket ?? normalized.realtime.websocket.enabled;
   const interceptSSE = options.interceptSSE ?? normalized.realtime.sse.enabled;
 
   const serverSanitizer = createSanitizer({
     sanitization: normalized.sanitization
   });
 
-  const displayFixturesLocation =
-    fixturesDir || fixtureFile || "fixtures/mock-replay-session.json";
+  const displayFixturesLocation = fixturesDir || fixtureFile || "fixtures/mock-replay-session.json";
   const explicitLoggingEnabled =
     typeof options.logging === "boolean" ? options.logging : options.logging?.enabled;
   let logger = createLogger({
@@ -527,7 +524,10 @@ if (!window.__MOCK_REPLAY_HARNESS__) {
             if (payload.type === "replay" && typeof payload.label === "string") {
               logger.replay(payload.label);
             } else if (payload.type === "miss" && typeof payload.label === "string") {
-              logger.miss(payload.label, typeof payload.hint === "string" ? payload.hint : undefined);
+              logger.miss(
+                payload.label,
+                typeof payload.hint === "string" ? payload.hint : undefined
+              );
             }
             res.statusCode = 204;
             res.end();

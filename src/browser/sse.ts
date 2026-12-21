@@ -76,7 +76,8 @@ export function installSSEHarness(
     private _handle: RealtimeConnectionHandle | null = null;
     private _closed = false;
     private _mirrorEventType: ((eventType: string) => void) | null = null;
-    private _finalizeRecording: ((initiator: "client" | "server") => Promise<unknown>) | null = null;
+    private _finalizeRecording: ((initiator: "client" | "server") => Promise<unknown>) | null =
+      null;
 
     onopen: SSEEventHandler = null;
     onmessage: SSEEventHandler = null;
@@ -87,10 +88,7 @@ export function installSSEHarness(
 
       if (!engine.realtime.shouldIntercept("sse", urlStr)) {
         engine.notifyPassthrough({ protocol: "sse", url: urlStr });
-        return new OriginalEventSource(
-          url,
-          eventSourceInitDict
-        ) as unknown as HarnessedEventSource;
+        return new OriginalEventSource(url, eventSourceInitDict) as unknown as HarnessedEventSource;
       }
 
       this._url = urlStr;
@@ -360,15 +358,14 @@ export function installSSEHarness(
         mirroredTypes.add(eventType);
 
         realEs.addEventListener(eventType, (ev) => {
-          const msgEv = ev as MessageEvent;
-          if (typeof msgEv.lastEventId === "string" && msgEv.lastEventId !== "") {
-            this._lastEventId = msgEv.lastEventId;
+          if (typeof ev.lastEventId === "string" && ev.lastEventId !== "") {
+            this._lastEventId = ev.lastEventId;
           }
           pushEvent({
             type: "event",
             eventType,
-            lastEventId: msgEv.lastEventId ?? "",
-            data: typeof msgEv.data === "string" ? msgEv.data : String(msgEv.data ?? "")
+            lastEventId: ev.lastEventId ?? "",
+            data: typeof ev.data === "string" ? ev.data : String(ev.data ?? "")
           });
           this.dispatchEvent(ev);
         });

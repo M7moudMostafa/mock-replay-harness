@@ -58,9 +58,7 @@ export function installXHRHarness(
   const target = getGlobalTarget();
 
   if (typeof target.XMLHttpRequest !== "function") {
-    throw new Error(
-      "[Mock & Replay Harness] XMLHttpRequest is not available in this environment."
-    );
+    throw new Error("[Mock & Replay Harness] XMLHttpRequest is not available in this environment.");
   }
 
   const OriginalXHR = target.XMLHttpRequest;
@@ -129,7 +127,7 @@ export function installXHRHarness(
     }
 
     get response(): unknown {
-      return this._realXhr ? this._realXhr.response : this._response;
+      return this._realXhr ? (this._realXhr.response as unknown) : this._response;
     }
 
     get responseURL(): string {

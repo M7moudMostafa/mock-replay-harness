@@ -9,13 +9,12 @@ export interface CompatEvent {
 }
 
 export type CompatEventListener =
-  | ((event: CompatEvent) => void)
-  | { handleEvent(event: CompatEvent): void };
+  ((event: CompatEvent) => void) | { handleEvent(event: CompatEvent): void };
 
 export type ListenerOptions = boolean | { once?: boolean } | undefined;
 
 export function getGlobalTarget(): typeof globalThis {
-  return typeof window !== "undefined" ? (window as unknown as typeof globalThis) : globalThis;
+  return typeof window !== "undefined" ? window : globalThis;
 }
 
 export function createCompatEvent(type: string): Event {
@@ -72,7 +71,11 @@ export function extractUrlOrigin(url: string, fallbackBase: string): string {
 export class CompatEventRegistry {
   private readonly _listeners = new Map<string, Map<CompatEventListener, { once: boolean }>>();
 
-  add(type: string, listener: CompatEventListener | null | undefined, options?: ListenerOptions): void {
+  add(
+    type: string,
+    listener: CompatEventListener | null | undefined,
+    options?: ListenerOptions
+  ): void {
     if (!listener) return;
     let map = this._listeners.get(type);
     if (!map) {

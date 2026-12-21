@@ -548,9 +548,7 @@ export async function runCli(
           const evCount = Array.isArray(session.events) ? session.events.length : 0;
           const duration =
             typeof session.durationMs === "number" ? ` (${session.durationMs}ms)` : "";
-          io.log(
-            `  ${index + 1}. [${kindTag}] ${session.url} — ${evCount} event(s)${duration}`
-          );
+          io.log(`  ${index + 1}. [${kindTag}] ${session.url} — ${evCount} event(s)${duration}`);
           io.log(`     Signature: ${session.signature}`);
         }
       }
@@ -630,7 +628,9 @@ export async function runCli(
         }
         for (const [index, rt] of store.realtimeSessions.entries()) {
           if (!rt.signature || !rt.kind || !rt.url || !Array.isArray(rt.events)) {
-            throw new Error(`Invalid real-time session at index ${index}: missing required fields.`);
+            throw new Error(
+              `Invalid real-time session at index ${index}: missing required fields.`
+            );
           }
         }
         const rtSuffix =

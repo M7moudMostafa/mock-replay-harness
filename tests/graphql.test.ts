@@ -227,7 +227,7 @@ describe("GraphQL Protocol Support (v3.0.0)", () => {
   it("records and replays GraphQL queries, mutations, partial errors, and batches via Fetch", async () => {
     const recorded: FixtureEntry[] = [];
     const liveBackend = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
-      const payload = JSON.parse(String(init?.body));
+      const payload = JSON.parse(typeof init?.body === "string" ? init.body : "{}");
 
       if (Array.isArray(payload)) {
         return new Response(
@@ -268,7 +268,7 @@ describe("GraphQL Protocol Support (v3.0.0)", () => {
       return new Response(JSON.stringify({ errors: [{ message: "Unknown op" }] }), { status: 400 });
     });
 
-    globalThis.fetch = liveBackend as unknown as typeof globalThis.fetch;
+    globalThis.fetch = liveBackend;
 
     const uninstallRecord = installFetchHarness({
       mode: "record",
@@ -326,7 +326,7 @@ describe("GraphQL Protocol Support (v3.0.0)", () => {
     const offlineSpy = vi.fn(() => {
       throw new Error("Offline — must never call live GraphQL server!");
     });
-    globalThis.fetch = offlineSpy as unknown as typeof globalThis.fetch;
+    globalThis.fetch = offlineSpy;
 
     const uninstallReplay = installFetchHarness({
       mode: "replay",
@@ -479,7 +479,7 @@ describe("GraphQL Protocol Support (v3.0.0)", () => {
 
     globalThis.fetch = vi.fn(() => {
       throw new Error("Offline");
-    }) as unknown as typeof globalThis.fetch;
+    });
     const uninstall = installFetchHarness(engine);
 
     try {

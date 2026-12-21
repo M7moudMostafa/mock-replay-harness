@@ -45,6 +45,10 @@ describe("Binary Codec Edge Cases (binary.ts)", () => {
       data: "Aw=="
     });
     expect(await serializeWebSocketPayload(42)).toEqual({ dataType: "text", data: "42" });
+    expect(await serializeWebSocketPayload({ ok: true })).toEqual({
+      dataType: "text",
+      data: '{"ok":true}'
+    });
     expect(await serializeWebSocketPayload(null)).toEqual({ dataType: "text", data: "" });
 
     expect(deserializeWebSocketPayload(null)).toBe("");
@@ -95,11 +99,12 @@ describe("SSE Parser & Formatter Edge Cases (sse-parser.ts)", () => {
     const noCb = createSSEParser();
     noCb.feed("data: x\n\n");
 
-    // formatSSEEvent defaults
+    // formatSSEEvent defaults & object data serialization
     expect(formatSSEEvent()).toBe("data: \n\n");
     expect(formatSSEEvent({ type: "message", lastEventId: "1", data: "hi" })).toBe(
       "id: 1\ndata: hi\n\n"
     );
+    expect(formatSSEEvent({ data: { tick: 1 } })).toBe('data: {"tick":1}\n\n');
   });
 });
 
@@ -251,9 +256,7 @@ describe("RealtimeScheduler Complete Coverage (scheduler.ts)", () => {
 
     // advanceBy in instant mode while running with remaining events after stop/complete check
     const instAdv = new RealtimeScheduler(
-      [
-        { seq: 0, type: "message", offsetMs: 100, data: "i1" }
-      ],
+      [{ seq: 0, type: "message", offsetMs: 100, data: "i1" }],
       { timing: "instant" }
     );
     expect(instAdv.advanceBy(0)).toHaveLength(1);
@@ -314,8 +317,22 @@ describe("RealtimeSessionManager Complete Coverage (manager.ts)", () => {
     mgr.loadSessions({
       realtimeSessions: [
         { id: "id-1", kind: "websocket", signature: "WS::/ws", url: "/ws", events: [] },
-        { id: "id-1", kind: "websocket", signature: "WS::/ws", url: "/ws", recordedAt: "2026-01-02", events: [] },
-        { id: "id-2", kind: "websocket", signature: "WS::/ws", url: "/ws", recordedAt: "2026-01-01", events: [] },
+        {
+          id: "id-1",
+          kind: "websocket",
+          signature: "WS::/ws",
+          url: "/ws",
+          recordedAt: "2026-01-02",
+          events: []
+        },
+        {
+          id: "id-2",
+          kind: "websocket",
+          signature: "WS::/ws",
+          url: "/ws",
+          recordedAt: "2026-01-01",
+          events: []
+        },
         { id: "", kind: "websocket", signature: "WS::/ws", url: "/ws", events: [] },
         null as unknown as RealtimeSessionRecord
       ]
@@ -353,7 +370,13 @@ describe("RealtimeSessionManager Complete Coverage (manager.ts)", () => {
     expect(rec1.sessionId).toBe("custom-sess");
     expect(rec1.scenario).toBe("error");
     // Update existing id (preserves sequenceIndex & doesn't double-increment recorded stats)
-    await mgr.recordSession({ id: "rec-1", kind: "sse", url: "/sse", sessionId: "custom-sess", scenario: "error" });
+    await mgr.recordSession({
+      id: "rec-1",
+      kind: "sse",
+      url: "/sse",
+      sessionId: "custom-sess",
+      scenario: "error"
+    });
     expect(mgr.getStats().sseRecorded).toBe(1);
 
     // Find match with custom session + scenario
@@ -424,9 +447,11 @@ describe("RealtimeSessionManager Complete Coverage (manager.ts)", () => {
     const plainParser = createSSEParser((e) => plainFlushEvents.push(e));
     plainParser.feed("data: no-trailing-cr");
     plainParser.flush();
-    expect(plainFlushEvents).toEqual([{ type: "message", data: "no-trailing-cr", lastEventId: "" }]);
+    expect(plainFlushEvents).toEqual([
+      { type: "message", data: "no-trailing-cr", lastEventId: "" }
+    ]);
 
-    expect(buildRealtimeSignature("" as unknown as "websocket", "/raw")).toBe("::/raw");
+    expect(buildRealtimeSignature("", "/raw")).toBe("::/raw");
 
     // Per-transport include override, isolated sessions default fallback, empty scenario, and updating session with no sequenceIndex
     const scopedEngine = new MockReplayEngine({

@@ -1,0 +1,122 @@
+name: Bug Report
+description: Report a reproducible bug or unexpected behavior in Mock & Replay Harness.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting a bug! For general usage questions or setup help, please start a [Q&A Discussion](https://github.com/M7moudMostafa/mock-replay-harness/discussions/categories/q-a) instead.
+
+  - type: input
+    id: version
+    attributes:
+      label: Package Version
+      description: Version of `mock-replay-harness` you are using.
+      placeholder: "4.1.1"
+    validations:
+      required: true
+
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Include Node.js version, OS, module format (ESM/CJS), and browser/Vite/Next.js version if applicable.
+      value: |
+        - Node.js:
+        - Package manager:
+        - OS:
+        - Module format (ESM / CJS):
+        - Framework / Bundler (e.g. Vite 6, Next.js 15):
+        - Browser (if applicable):
+    validations:
+      required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Affected Area / Protocol
+      options:
+        - REST (Fetch / XHR)
+        - JSON-RPC 2.0
+        - GraphQL
+        - WebSocket
+        - Server-Sent Events (SSE)
+        - Vite Plugin
+        - Server Harness (Node.js / Next.js)
+        - CLI
+        - Sanitization / Security
+        - TypeScript Types / Package Exports
+        - Other
+    validations:
+      required: true
+
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Operating Mode
+      options:
+        - auto
+        - record
+        - replay
+        - strict
+        - passthrough
+        - Not applicable
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected Behavior
+      description: Describe clearly what you expected to happen.
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual Behavior
+      description: Describe clearly what happened instead.
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduction_steps
+    attributes:
+      label: Steps to Reproduce
+      description: Provide clear, numbered steps to reproduce the issue.
+      placeholder: |
+        1. Configure mockReplay({ ... })
+        2. Run ...
+        3. Observe ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: minimal_repro
+    attributes:
+      label: Minimal Reproduction
+      description: Link to a minimal repository or paste a self-contained code snippet and sanitized fixture sample.
+      placeholder: "Paste minimal code snippet or link to a minimal reproduction repository..."
+    validations:
+      required: false
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant Logs or Error Messages
+      description: Paste any terminal output, stack traces, or `MockReplayMissError` diagnostics. Redact all real secrets or tokens first.
+      render: shell
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Pre-submission Checklist
+      options:
+        - label: I searched existing issues and discussions to verify this is not a duplicate.
+          required: true
+        - label: I redacted any real credentials, tokens, or sensitive data from logs and fixtures.
+          required: true

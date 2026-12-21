@@ -74,9 +74,7 @@ export interface ServerHarnessController {
  * Supports REST, JSON-RPC 2.0, GraphQL, WebSocket, and SSE (when globals are present).
  * Ideal for Next.js App Router (`instrumentation.ts`), SSR, and Node integration tests.
  */
-export function installServerHarness(
-  options: ServerHarnessOptions = {}
-): ServerHarnessController {
+export function installServerHarness(options: ServerHarnessOptions = {}): ServerHarnessController {
   const {
     fixtureFile,
     fixturesDir,
@@ -100,11 +98,7 @@ export function installServerHarness(
   const envScenario = process.env.MOCK_REPLAY_SCENARIO;
 
   const initialFixtures =
-    engineOptions.fixtures !== undefined
-      ? engineOptions.fixtures
-      : store
-        ? store.entries
-        : [];
+    engineOptions.fixtures !== undefined ? engineOptions.fixtures : store ? store.entries : [];
 
   const initialRealtimeSessions =
     engineOptions.realtimeSessions !== undefined

@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Ask a Question (Q&A Discussions)
+    url: https://github.com/M7moudMostafa/mock-replay-harness/discussions/categories/q-a
+    about: Ask usage, configuration, or troubleshooting questions in GitHub Discussions.
+  - name: Discuss Ideas & Proposals
+    url: https://github.com/M7moudMostafa/mock-replay-harness/discussions/categories/ideas
+    about: Explore early-stage ideas or architectural proposals before opening a feature request.
+  - name: Report a Security Vulnerability
+    url: https://github.com/M7moudMostafa/mock-replay-harness/security/advisories/new
+    about: Privately report security issues or sensitive-data sanitization bypasses instead of opening a public issue.

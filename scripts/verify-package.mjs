@@ -17,6 +17,26 @@ function assert(condition, message) {
   }
 }
 
+function parseNpmPackJson(rawOutput) {
+  const trimmed = rawOutput.trim();
+  try {
+    return JSON.parse(trimmed);
+  } catch {
+    // npm 10 can still run `prepare` during `npm pack --dry-run --json` and prepend
+    // lifecycle stdout (such as Husky's "HUSKY=0 skip install") ahead of the JSON output.
+    for (let i = 0; i < trimmed.length; i++) {
+      const ch = trimmed[i];
+      if (ch !== "[" && ch !== "{") continue;
+      try {
+        return JSON.parse(trimmed.slice(i));
+      } catch {
+        // Keep scanning for the JSON payload boundary
+      }
+    }
+    throw new Error(`Could not parse JSON from npm pack output:\n${trimmed}`);
+  }
+}
+
 async function main() {
   console.log(`[Mock & Replay Harness] Verifying package v${pkg.version}...`);
 
@@ -93,7 +113,12 @@ async function main() {
     assert(typeof mainCjs[name] === "function", `Main CJS export missing "${name}"`);
   }
 
-  for (const name of ["MockReplayEngine", "FixtureStore", "createRequestMatcher", "RealtimeScheduler"]) {
+  for (const name of [
+    "MockReplayEngine",
+    "FixtureStore",
+    "createRequestMatcher",
+    "RealtimeScheduler"
+  ]) {
     assert(typeof coreEsm[name] === "function", `Core ESM export missing "${name}"`);
     assert(typeof coreCjs[name] === "function", `Core CJS export missing "${name}"`);
   }
@@ -108,12 +133,24 @@ async function main() {
     assert(typeof browserEsm[name] === "function", `Browser ESM export missing "${name}"`);
     assert(typeof browserCjs[name] === "function", `Browser CJS export missing "${name}"`);
   }
-  assert(typeof serverEsm.installServerHarness === "function", "Server ESM export missing installServerHarness");
-  assert(typeof serverCjs.installServerHarness === "function", "Server CJS export missing installServerHarness");
+  assert(
+    typeof serverEsm.installServerHarness === "function",
+    "Server ESM export missing installServerHarness"
+  );
+  assert(
+    typeof serverCjs.installServerHarness === "function",
+    "Server CJS export missing installServerHarness"
+  );
   assert(typeof viteEsm.mockReplay === "function", "Vite ESM export missing mockReplay");
   assert(typeof viteCjs.mockReplay === "function", "Vite CJS export missing mockReplay");
-  assert(typeof viteEsm.mockReplayVitePlugin === "function", "Vite ESM export missing mockReplayVitePlugin");
-  assert(typeof viteCjs.mockReplayVitePlugin === "function", "Vite CJS export missing mockReplayVitePlugin");
+  assert(
+    typeof viteEsm.mockReplayVitePlugin === "function",
+    "Vite ESM export missing mockReplayVitePlugin"
+  );
+  assert(
+    typeof viteCjs.mockReplayVitePlugin === "function",
+    "Vite CJS export missing mockReplayVitePlugin"
+  );
   console.log("  ✓ All ESM and CommonJS package exports resolved and verified");
 
   // 4. Verify browser entry bundles cleanly for `--platform=browser` with zero Node built-ins
@@ -158,13 +195,18 @@ async function main() {
   const tmpCache = fs.mkdtempSync(path.join(os.tmpdir(), "mrh-npm-cache-"));
   let packOut;
   try {
-    packOut = execFileSync("npm", ["pack", "--dry-run", "--json", "--cache", tmpCache], {
-      encoding: "utf-8"
-    });
+    packOut = execFileSync(
+      "npm",
+      ["pack", "--dry-run", "--json", "--ignore-scripts", "--cache", tmpCache],
+      {
+        encoding: "utf-8",
+        env: { ...process.env, HUSKY: "0" }
+      }
+    );
   } finally {
     fs.rmSync(tmpCache, { recursive: true, force: true });
   }
-  const packInfo = JSON.parse(packOut);
+  const packInfo = parseNpmPackJson(packOut);
   const packRecord = Array.isArray(packInfo)
     ? packInfo[0]
     : packInfo[pkg.name] || Object.values(packInfo)[0];

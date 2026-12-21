@@ -123,7 +123,7 @@ describe("XMLHttpRequest Interceptor", () => {
           expect(JSON.parse(xhr.responseText)).toEqual({ items: [1, 2, 3] });
           resolve();
         } catch (err) {
-          reject(err);
+          reject(err instanceof Error ? err : new Error(String(err)));
         }
       };
       xhr.send(JSON.stringify({ filter: "active", timestamp: 123 }));
@@ -162,7 +162,7 @@ describe("XMLHttpRequest Interceptor", () => {
             expect(xhr.getAllResponseHeaders()).toContain("x-mock-replay-harness: hit");
             resolve();
           } catch (err) {
-            reject(err);
+            reject(err instanceof Error ? err : new Error(String(err)));
           }
         };
         xhr.send(JSON.stringify({ filter: "active", timestamp: 999 }));

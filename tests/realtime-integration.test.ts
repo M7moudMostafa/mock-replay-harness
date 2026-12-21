@@ -58,7 +58,7 @@ describe("Real-Time Integration Tests (Real Local WebSocket & SSE Servers)", () 
     await new Promise<void>((resolve, reject) => {
       const ws = new WebSocket(`${server.url}/ws/live`, ["demo.v1"]);
       ws.binaryType = "arraybuffer";
-      ws.onerror = (err) => reject(err);
+      ws.onerror = () => reject(new Error("WebSocket connection error"));
       ws.onmessage = (ev) => {
         liveMessages.push(ev.data);
         if (liveMessages.length === 1) {
@@ -117,7 +117,9 @@ describe("Real-Time Integration Tests (Real Local WebSocket & SSE Servers)", () 
       event: "reply",
       echo: "hello real ws"
     });
-    expect(Array.from(new Uint8Array(replayedMessages[2] as ArrayBuffer))).toEqual([40, 30, 20, 10]);
+    expect(Array.from(new Uint8Array(replayedMessages[2] as ArrayBuffer))).toEqual([
+      40, 30, 20, 10
+    ]);
     expect(closedCode).toBe(1000);
   });
 
@@ -158,7 +160,7 @@ describe("Real-Time Integration Tests (Real Local WebSocket & SSE Servers)", () 
       es.onmessage = (ev) =>
         liveEvents.push({ type: "message", id: ev.lastEventId, data: JSON.parse(ev.data) });
       es.addEventListener("metric", (rawEv) => {
-        const ev = rawEv as MessageEvent;
+        const ev = rawEv;
         liveEvents.push({ type: "metric", id: ev.lastEventId, data: JSON.parse(ev.data) });
         if (ev.lastEventId === "3") {
           es.close();
@@ -197,7 +199,7 @@ describe("Real-Time Integration Tests (Real Local WebSocket & SSE Servers)", () 
       es.onmessage = (ev) =>
         replayEvents.push({ type: "message", id: ev.lastEventId, data: JSON.parse(ev.data) });
       es.addEventListener("metric", (rawEv) => {
-        const ev = rawEv as MessageEvent;
+        const ev = rawEv;
         replayEvents.push({ type: "metric", id: ev.lastEventId, data: JSON.parse(ev.data) });
         if (ev.lastEventId === "3") {
           resolve();

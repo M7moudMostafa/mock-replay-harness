@@ -121,23 +121,19 @@ export function createLogger(options: LoggingOptions = {}): Logger {
       emit("info", formatStartupBanner(details));
     },
     replay(labelOrInfo: string | RequestLabelInfo): void {
-      const label =
-        typeof labelOrInfo === "string" ? labelOrInfo : formatRequestLabel(labelOrInfo);
+      const label = typeof labelOrInfo === "string" ? labelOrInfo : formatRequestLabel(labelOrInfo);
       emit("info", `[REPLAY] ${label}`);
     },
     record(labelOrInfo: string | RequestLabelInfo): void {
-      const label =
-        typeof labelOrInfo === "string" ? labelOrInfo : formatRequestLabel(labelOrInfo);
+      const label = typeof labelOrInfo === "string" ? labelOrInfo : formatRequestLabel(labelOrInfo);
       emit("info", `[RECORD] ${label}`);
     },
     passthrough(labelOrInfo: string | RequestLabelInfo): void {
-      const label =
-        typeof labelOrInfo === "string" ? labelOrInfo : formatRequestLabel(labelOrInfo);
+      const label = typeof labelOrInfo === "string" ? labelOrInfo : formatRequestLabel(labelOrInfo);
       emit("debug", `[PASSTHROUGH] ${label}`);
     },
     miss(labelOrInfo: string | RequestLabelInfo, hint?: string): void {
-      const label =
-        typeof labelOrInfo === "string" ? labelOrInfo : formatRequestLabel(labelOrInfo);
+      const label = typeof labelOrInfo === "string" ? labelOrInfo : formatRequestLabel(labelOrInfo);
       const suffix = hint ? ` — ${hint}` : "";
       emit("warn", `[MISS] ${label}${suffix}`);
     },

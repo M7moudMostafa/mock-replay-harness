@@ -3,6 +3,7 @@
  * Uses pure TypeScript/JavaScript without Node.js built-in imports so it bundles cleanly for browsers.
  */
 
+import { formatUnknownValue } from "../shared.js";
 import type { RealtimeEvent, SerializedWebSocketPayload } from "../types.js";
 
 const BASE64_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -76,7 +77,9 @@ export function isBinaryPayload(data: unknown): data is ArrayBuffer | ArrayBuffe
  * Serializes a WebSocket message payload (string, ArrayBuffer, TypedArray, DataView, Blob)
  * into a JSON-storable fixture representation.
  */
-export async function serializeWebSocketPayload(data: unknown): Promise<SerializedWebSocketPayload> {
+export async function serializeWebSocketPayload(
+  data: unknown
+): Promise<SerializedWebSocketPayload> {
   if (typeof data === "string") {
     return { dataType: "text", data };
   }
@@ -113,7 +116,11 @@ export async function serializeWebSocketPayload(data: unknown): Promise<Serializ
     };
   }
 
-  return { dataType: "text", data: String(data ?? "") };
+  if (data === null || data === undefined) {
+    return { dataType: "text", data: "" };
+  }
+
+  return { dataType: "text", data: formatUnknownValue(data) };
 }
 
 /**
@@ -130,7 +137,10 @@ export function deserializeWebSocketPayload(
 
   const bytes = decodeBase64ToBytes(event.data || "");
   if (binaryType === "blob" && typeof Blob !== "undefined") {
-    return new Blob([bytes.buffer as ArrayBuffer], event.mimeType ? { type: event.mimeType } : undefined);
+    return new Blob(
+      [bytes.buffer as ArrayBuffer],
+      event.mimeType ? { type: event.mimeType } : undefined
+    );
   }
   return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
 }
