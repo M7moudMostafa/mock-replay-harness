@@ -9,7 +9,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { createServer, version as viteVersion } from "vite";
-import { mockReplay } from "../src/index.js";
+import { mockReplay } from "../dist/esm/index.js";
 
 async function main() {
   const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "mrh-vite-compat-"));
@@ -102,7 +102,6 @@ async function main() {
 
 main()
   .then(() => {
-    // Vite caches its esbuild child-process service across server instances; exit explicitly after cleanup
     process.exit(0);
   })
   .catch((err) => {

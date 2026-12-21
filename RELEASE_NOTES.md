@@ -1,47 +1,31 @@
-# Mock & Replay Harness v4.0.2 Release Notes
+# Mock & Replay Harness v4.1.0 Release Notes
 
-**Mock & Replay Harness v4.0.2** (`mock-replay-harness`) is a patch release on top of v4.0.1 adding automated GitHub Packages publishing and CI workflow refinements.
+**Mock & Replay Harness v4.1.0** (`mock-replay-harness`) migrates the entire library to strict **TypeScript**, ships **dual ESM + CommonJS** compiled outputs with bundled `.d.ts` declarations and source maps, improves internal architecture and matching performance, and enforces **100% test coverage** across every source file while preserving full backward compatibility.
 
-## What's New in v4.0.2
+## What's New in v4.1.0
 
-- **Automated GitHub Packages Publishing**: Added `.github/workflows/publish-github-package.yml` to run `npm run verify` and publish `@m7moudmostafa/mock-replay-harness` to GitHub Packages on release publication or manual dispatch.
-- **CI & Package Metadata Refinements**: Added least-privilege `contents: read` permissions to `.github/workflows/ci.yml`, streamlined the Vite compatibility job, and normalized `repository.url` in `package.json`.
+1. **Complete Strict TypeScript Migration**:
+   - All 32 source modules and 28 test suites migrated to strict TypeScript (`strict: true`, zero `@ts-ignore`, zero `@ts-nocheck`, zero runtime dependencies).
+   - Generated `.d.ts` declaration files, `.d.ts.map` declaration maps, and `.js.map` source maps distributed for every entry point.
+   - Generic APIs (`FixtureEntry<TReq, TRes>`, `MatchResult<TResBody>`, `engine.findMatch<TResBody>()`) and exported runtime type guards (`isFixtureEntry`, `isFixtureFileSchema`, `isRealtimeSessionRecord`).
+2. **Dual ESM & CommonJS Package Distribution**:
+   - Compiled `dist/esm/` (`"type": "module"`) and `dist/cjs/` (`"type": "commonjs"`) builds with conditional `package.json` `exports` across `.`, `./core`, `./browser`, `./vite`, and `./server`.
+   - Zero TypeScript compiler requirement for end users and a verified browser-safe bundle (`mock-replay-harness/browser`) with zero Node.js built-ins.
+3. **Architecture, Performance & Reliability Improvements**:
+   - Consolidated shared utilities (`src/core/shared.ts`) and browser event handling (`src/browser/events.ts`) to eliminate duplication.
+   - Pre-compiled regex and JSON-path matching rules once in `resolveMatchingOptions()` and eliminated duplicate request sanitization on the hot matching/recording path.
+   - Added `hasFixture()`, `exportFixtures()`, `scenario` filtering in `getFixtures()` / `getFixtureSequence()` / `FixtureStore.remove()`, deterministic sorted `fixturesDir` loading, and reliable `Object.setPrototypeOf` error subclassing.
+   - Tightened validation (`assertMatchingRules`, `FixtureStore` file path validation), fixed XHR synchronous abort in `loadstart`, and hardened JSON-RPC non-RPC fallback diagnostics.
+4. **100% Test Coverage Across Every Source File**:
+   - **28 test files / 145 tests** covering unit, integration, multi-protocol E2E, real local WebSocket/SSE servers, Vite plugin middleware, CLI workflows, dual ESM/CJS consumption, external strict TS `.d.ts` compilation, and v1–v4 backward compatibility.
+   - Enforced **100% Statements, 100% Branches, 100% Functions, 100% Lines** via `@vitest/coverage-v8` with zero source file exclusions.
 
-## What's Fixed in v4.0.1
+## Full Backward Compatibility
 
-- **Node.js 18 & 20 WebSocket Integration Coverage**: Added a real RFC 6455 TCP WebSocket test client fallback when `globalThis.WebSocket` is absent (Node 18/20), while continuing to verify native `globalThis.WebSocket` on Node 22+.
-- **Node.js 18 HTTP Keep-Alive Teardown**: Ensured test HTTP/Vite/WS/SSE servers call `closeAllConnections()` and clean up tracked sockets during shutdown so idle undici keep-alive sockets never delay `server.close()`.
-- **Vite 4/5/6 Compatibility Matrix**: Added standalone `scripts/test-vite-compat.mjs` to validate `mockReplay()` across Vite 4, 5, and 6 cleanly in CI.
-
-## Highlights Included from v3.0.0 & v4.0.0
-
-### v3.0.0 — Multi-Protocol Support (RPC & GraphQL Integration)
-
-1. **JSON-RPC 2.0 Support**:
-   - Automatic detection and matching by `method` + normalized `params` on shared endpoints.
-   - Dynamic request `id`s are ignored for matching and automatically synced onto replayed responses (including out-of-order batch replies, errors, and falsy `id: 0`).
-   - Full support for notifications, error responses, and batch requests (including fallback composition from individual fixtures).
-2. **GraphQL Support**:
-   - Built-in zero-dependency GraphQL lexer/parser recognizing queries, mutations, anonymous operations, batches, GET requests, `application/graphql`, and persisted queries.
-   - Ignores formatting differences (whitespace, comments, commas) and matches by operation type, operation name, and normalized variables while preserving `data`, `errors`, and `extensions`.
-3. **Modular Smart Matching & Miss Diagnostics**:
-   - Pluggable protocol matcher registry (`protocols.custom`, `registerProtocol()`), custom matching rules (`matching.rules`), and closest-fixture diff explanations on replay misses (`explainMiss()`, `MockReplayMissError.diagnostics`).
-
-### v4.0.0 — Real-Time Communication & Effortless Developer Experience
-
-1. **WebSocket Recording & Replay (`installWebSocketHarness`)**:
-   - Captures full WebSocket lifecycles (`open`, outgoing `send`, incoming `message`, `error`, `close`) with both text and binary (`ArrayBuffer` / `Blob`) payloads and replays completely offline.
-2. **Server-Sent Events Recording & Replay (`installSSEHarness`)**:
-   - Captures unnamed and custom named `EventSource` events, preserves `lastEventId`, data, ordering, errors, and reconnection lifecycles, and cleanly cancels long-running streams.
-3. **Time-Aware Replay Engine (`RealtimeScheduler`)**:
-   - Supports `realtime` (1×), `accelerated` (custom `speed`), and `instant` (0ms deterministic) playback, plus `maxDelayMs`, `syncOutgoing`, `pause()`, `resume()`, `step()`, and virtual-clock `advanceBy(ms)`.
-4. **Effortless Setup & Developer Feedback**:
-   - Minimal configuration via `mockReplay({ mode: 'auto', fixturesDir: './fixtures' })` exported directly from `mock-replay-harness`.
-   - Interactive setup via `npx mock-replay-harness init` (auto-detects Vite projects without overwriting existing files).
-   - Structured terminal feedback (`[REPLAY]`, `[RECORD]`, `[MISS]`, `[WARN]`) and environment-variable mode switching (`MOCK_REPLAY_MODE`).
+All v1.x, v2.x, v3.x, and v4.0.x fixture files (`schemaVersion: 1`), public APIs, CLI commands, and Vite plugin configurations remain backward compatible. See [`MIGRATION.md`](./MIGRATION.md) for details.
 
 ## Install
 
 ```bash
-npm install -D mock-replay-harness@4.0.2
+npm install -D mock-replay-harness@4.1.0
 ```

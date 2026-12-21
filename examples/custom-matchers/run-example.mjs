@@ -4,7 +4,7 @@
  * Run with: node examples/custom-matchers/run-example.mjs
  */
 import assert from "node:assert/strict";
-import { MockReplayEngine } from "../../src/index.js";
+import { MockReplayEngine } from "../../dist/esm/index.js";
 
 export async function runCustomMatchersExample() {
   const engine = new MockReplayEngine({
