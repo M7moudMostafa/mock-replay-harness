@@ -4,6 +4,46 @@ All notable changes to **Mock & Replay Harness** will be documented in this file
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [4.1.0] - 2026-12-21
+
+**Release Identity:** Complete Strict TypeScript Migration, Dual ESM/CJS Distribution & 100% Test Coverage
+
+### Added
+- **Complete Strict TypeScript Migration (`src/**/*.ts`)**:
+  - Migrated all 32 source modules and the entire test suite to strict TypeScript (`strict: true`, `noImplicitOverride`, `noImplicitReturns`, `noFallthroughCasesInSwitch`, `noUnusedLocals`, `noUnusedParameters`, `isolatedModules`) with zero `@ts-ignore` / `@ts-nocheck` directives and zero runtime dependencies.
+  - Published comprehensive type definitions (`.d.ts`), declaration maps (`.d.ts.map`), and JavaScript source maps (`.js.map`) for all public APIs, generics (`FixtureEntry<TReq, TRes>`, `MatchResult<TResBody>`, `MockReplayEngine.findMatch<TResBody>()`), configuration options, and controllers.
+- **Dual ESM & CommonJS Build Pipeline (`scripts/build.mjs`, `package.json`)**:
+  - Built dual ESM (`dist/esm/`) and CommonJS (`dist/cjs/`) targets with conditional `exports` across all 5 entry points (`.`, `./core`, `./browser`, `./vite`, `./server`) and dual package markers so end users can consume either module format with zero TypeScript setup required.
+  - Kept the browser entrypoint (`dist/esm/browser/index.js` & `dist/cjs/browser/index.js`) 100% browser-safe with zero Node.js built-in imports.
+- **Runtime Type Guards & Engine/Controller Ergonomics (`src/core/types.ts`, `src/core/engine.ts`, `src/core/store.ts`)**:
+  - Added exported runtime type guards: `isFixtureEntry()`, `isFixtureFileSchema()`, and `isRealtimeSessionRecord()`.
+  - Added `engine.hasFixture(input, options)` (non-mutating lookup that does not advance sequence cursors) and `engine.exportFixtures()` (exports a serializable `FixtureFileSchema` snapshot including real-time sessions), exposed on both browser and server harness controllers.
+  - Added `scenario` filtering to `engine.getFixtures()`, `engine.getFixtureSequence()`, and `FixtureStore.remove()`.
+- **Shared Internal Modules (`src/core/shared.ts`, `src/browser/events.ts`)**:
+  - Consolidated duplicated deep cloning, plain-object checks, header normalization, JSON-path parsing, regex compilation, structured body parsing, and cross-environment browser event dispatching (`CompatEventRegistry` with `{ once }` support) into focused shared modules.
+
+### Changed
+- **Performance & Determinism**:
+  - Pre-compiled regex ignore patterns and JSON ignore paths inside `resolveMatchingOptions()` so hot matching paths avoid repeated regex/path recompilation.
+  - Eliminated duplicate request sanitization inside `MockReplayEngine.findMatch()` and `record()` via `_computeSignatureFromSafeInput()`.
+  - Delegated real-time session sanitization in `RealtimeSessionManager` to `sanitizer.sanitizeRealtimeSession()` to avoid duplicated sanitization logic.
+  - Sorted `fixturesDir` directory entries deterministically (`localeCompare`) inside `FixtureStore.loadFromDisk()`.
+  - Replaced redundant active-timer set tracking in `RealtimeScheduler` with a single-timer invariant and avoided unnecessary O(n log n) re-sorting on already-ordered event streams in WebSocket/SSE recorders.
+  - Exported testable CLI helpers (`runCli`, `parseFlags`, `parseJsonOrFile`, `detectViteProject`, `isCliEntryPoint`, `readPackageVersion`) from `src/cli.ts`.
+
+### Fixed
+- **Prototype Chain Integrity**: Fixed custom error classes (`MockReplayConfigError`, `MockReplayMissError`, `MockReplaySequenceExhaustedError`, `MockReplayFixtureError`) with `Object.setPrototypeOf(this, new.target.prototype)` for reliable `instanceof` checks across ESM/CJS boundaries.
+- **Matching Rules Validation**: Tightened `assertMatchingRules` in `src/core/config.ts` so object rules must provide a `transform` or `signature` function instead of silently passing empty objects.
+- **FixtureStore Input Validation**: Validated non-empty `filePath` in `FixtureStore` constructor, throwing `MockReplayFixtureError` immediately on invalid paths.
+- **JSON-RPC Non-RPC Guard**: Hardened `jsonRpcMatcher.buildSignature()` and `explainDiff()` against non-JSON-RPC payloads so invalid direct calls return safe diagnostics instead of dereferencing `undefined`.
+- **XHR Synchronous Abort in `loadstart`**: Checked `this._aborted` immediately after dispatching `loadstart` during XHR replay so synchronous `xhr.abort()` cleanly halts replay delivery.
+- **Vite Plugin CJS Interop**: Resolved the ESM browser entry path (`dist/esm/browser/index.js`) cleanly even when `mockReplay()` is loaded from CommonJS (`dist/cjs/vite/index.js`).
+
+### Testing & Coverage
+- Achieved **100% Statements, 100% Branches, 100% Functions, and 100% Lines** coverage across all 32 source files (enforced via `@vitest/coverage-v8` 100% global thresholds with zero source file exclusions or coverage-ignore pragmas).
+- Expanded the test suite to **28 test files (145 tests)** covering unit, integration, end-to-end multi-protocol, real TCP WebSocket/SSE servers, Vite plugin middleware, CLI in-process & subprocess workflows, dual ESM/CJS parity, external strict TypeScript `.d.ts` compilation, and v1–v4 backward compatibility.
+- Updated CI linting (`scripts/lint.mjs`) to forbid `@ts-ignore`, `@ts-nocheck`, and coverage-ignore pragmas while enforcing browser-safe module boundaries.
+
 ## [4.0.2] - 2026-12-19
 
 ### Added

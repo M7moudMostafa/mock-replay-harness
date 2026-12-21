@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
+import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -8,6 +9,7 @@ import { pathToFileURL } from "node:url";
 const ROOT = process.cwd();
 const pkgPath = path.join(ROOT, "package.json");
 const pkg = JSON.parse(fs.readFileSync(pkgPath, "utf-8"));
+const requireCjs = createRequire(import.meta.url);
 
 function assert(condition, message) {
   if (!condition) {
@@ -26,14 +28,31 @@ async function main() {
   );
   console.log("  ✓ Zero runtime dependencies");
 
-  // 2. Verify all package exports load cleanly and contain expected public APIs
-  const mainMod = await import(pathToFileURL(path.join(ROOT, "src/index.js")).href);
-  const coreMod = await import(pathToFileURL(path.join(ROOT, "src/core/index.js")).href);
-  const browserMod = await import(pathToFileURL(path.join(ROOT, "src/browser/index.js")).href);
-  const serverMod = await import(pathToFileURL(path.join(ROOT, "src/server/index.js")).href);
-  const viteMod = await import(pathToFileURL(path.join(ROOT, "src/vite/index.js")).href);
+  // 2. Verify declaration files and source maps exist for all entry points
+  const entrySubpaths = [
+    "index",
+    "core/index",
+    "browser/index",
+    "server/index",
+    "vite/index",
+    "cli"
+  ];
+  for (const formatDir of ["esm", "cjs"]) {
+    assert(
+      fs.existsSync(path.join(ROOT, "dist", formatDir, "package.json")),
+      `Missing dist/${formatDir}/package.json`
+    );
+    for (const entry of entrySubpaths) {
+      for (const ext of [".js", ".js.map", ".d.ts", ".d.ts.map"]) {
+        const target = path.join(ROOT, "dist", formatDir, `${entry}${ext}`);
+        assert(fs.existsSync(target), `Missing build artifact: dist/${formatDir}/${entry}${ext}`);
+      }
+    }
+  }
+  console.log("  ✓ ESM, CommonJS, declaration (.d.ts), and source map artifacts verified");
 
-  for (const name of [
+  // 3. Verify all ESM and CommonJS entry points load cleanly with expected public APIs
+  const mainExports = [
     "MockReplayEngine",
     "FixtureStore",
     "installHarness",
@@ -51,13 +70,32 @@ async function main() {
     "RealtimeSessionManager",
     "createSSEParser",
     "createLogger",
-    "resolveMode"
-  ]) {
-    assert(typeof mainMod[name] === "function", `Main export missing "${name}"`);
+    "resolveMode",
+    "isFixtureEntry",
+    "isFixtureFileSchema",
+    "isRealtimeSessionRecord"
+  ];
+
+  const mainEsm = await import(pathToFileURL(path.join(ROOT, "dist/esm/index.js")).href);
+  const coreEsm = await import(pathToFileURL(path.join(ROOT, "dist/esm/core/index.js")).href);
+  const browserEsm = await import(pathToFileURL(path.join(ROOT, "dist/esm/browser/index.js")).href);
+  const serverEsm = await import(pathToFileURL(path.join(ROOT, "dist/esm/server/index.js")).href);
+  const viteEsm = await import(pathToFileURL(path.join(ROOT, "dist/esm/vite/index.js")).href);
+
+  const mainCjs = requireCjs(path.join(ROOT, "dist/cjs/index.js"));
+  const coreCjs = requireCjs(path.join(ROOT, "dist/cjs/core/index.js"));
+  const browserCjs = requireCjs(path.join(ROOT, "dist/cjs/browser/index.js"));
+  const serverCjs = requireCjs(path.join(ROOT, "dist/cjs/server/index.js"));
+  const viteCjs = requireCjs(path.join(ROOT, "dist/cjs/vite/index.js"));
+
+  for (const name of mainExports) {
+    assert(typeof mainEsm[name] === "function", `Main ESM export missing "${name}"`);
+    assert(typeof mainCjs[name] === "function", `Main CJS export missing "${name}"`);
   }
 
   for (const name of ["MockReplayEngine", "FixtureStore", "createRequestMatcher", "RealtimeScheduler"]) {
-    assert(typeof coreMod[name] === "function", `Core export missing "${name}"`);
+    assert(typeof coreEsm[name] === "function", `Core ESM export missing "${name}"`);
+    assert(typeof coreCjs[name] === "function", `Core CJS export missing "${name}"`);
   }
   for (const name of [
     "installHarness",
@@ -67,14 +105,18 @@ async function main() {
     "installSSEHarness",
     "RealtimeScheduler"
   ]) {
-    assert(typeof browserMod[name] === "function", `Browser export missing "${name}"`);
+    assert(typeof browserEsm[name] === "function", `Browser ESM export missing "${name}"`);
+    assert(typeof browserCjs[name] === "function", `Browser CJS export missing "${name}"`);
   }
-  assert(typeof serverMod.installServerHarness === "function", "Server export missing installServerHarness");
-  assert(typeof viteMod.mockReplay === "function", "Vite export missing mockReplay");
-  assert(typeof viteMod.mockReplayVitePlugin === "function", "Vite export missing mockReplayVitePlugin");
-  console.log("  ✓ All package exports resolved and verified");
+  assert(typeof serverEsm.installServerHarness === "function", "Server ESM export missing installServerHarness");
+  assert(typeof serverCjs.installServerHarness === "function", "Server CJS export missing installServerHarness");
+  assert(typeof viteEsm.mockReplay === "function", "Vite ESM export missing mockReplay");
+  assert(typeof viteCjs.mockReplay === "function", "Vite CJS export missing mockReplay");
+  assert(typeof viteEsm.mockReplayVitePlugin === "function", "Vite ESM export missing mockReplayVitePlugin");
+  assert(typeof viteCjs.mockReplayVitePlugin === "function", "Vite CJS export missing mockReplayVitePlugin");
+  console.log("  ✓ All ESM and CommonJS package exports resolved and verified");
 
-  // 3. Verify browser entry bundles cleanly for `--platform=browser` with zero Node built-ins
+  // 4. Verify browser entry bundles cleanly for `--platform=browser` with zero Node built-ins
   const esbuildBin = path.join(ROOT, "node_modules", ".bin", "esbuild");
   if (fs.existsSync(esbuildBin)) {
     const tmpOut = path.join(os.tmpdir(), `mrh-browser-check-${process.pid}.mjs`);
@@ -82,7 +124,7 @@ async function main() {
       execFileSync(
         esbuildBin,
         [
-          path.join(ROOT, "src/browser/index.js"),
+          path.join(ROOT, "dist/esm/browser/index.js"),
           "--bundle",
           "--platform=browser",
           "--format=esm",
@@ -92,23 +134,27 @@ async function main() {
       );
       const bundleSize = fs.statSync(tmpOut).size;
       assert(bundleSize > 0, "Browser bundle output was empty");
-      console.log(`  ✓ Browser bundle build succeeded (${(bundleSize / 1024).toFixed(1)} kB unminified, 0 Node built-ins)`);
+      console.log(
+        `  ✓ Browser bundle build succeeded (${(bundleSize / 1024).toFixed(1)} kB unminified, 0 Node built-ins)`
+      );
     } finally {
       if (fs.existsSync(tmpOut)) fs.unlinkSync(tmpOut);
     }
   }
 
-  // 4. Verify CLI binary executes cleanly
-  const cliOut = execFileSync(process.execPath, [path.join(ROOT, "src/cli.js"), "--version"], {
-    encoding: "utf-8"
-  }).trim();
-  assert(
-    cliOut === `Mock & Replay Harness v${pkg.version}`,
-    `Unexpected CLI version output: "${cliOut}"`
-  );
-  console.log(`  ✓ CLI binary verified (${cliOut})`);
+  // 5. Verify CLI binary executes cleanly (both ESM and CJS builds)
+  for (const cliRel of ["dist/esm/cli.js", "dist/cjs/cli.js"]) {
+    const cliOut = execFileSync(process.execPath, [path.join(ROOT, cliRel), "--version"], {
+      encoding: "utf-8"
+    }).trim();
+    assert(
+      cliOut === `Mock & Replay Harness v${pkg.version}`,
+      `Unexpected CLI version output from ${cliRel}: "${cliOut}"`
+    );
+  }
+  console.log(`  ✓ CLI binaries verified (Mock & Replay Harness v${pkg.version})`);
 
-  // 5. Verify npm pack contents
+  // 6. Verify npm pack contents
   const tmpCache = fs.mkdtempSync(path.join(os.tmpdir(), "mrh-npm-cache-"));
   let packOut;
   try {
@@ -129,18 +175,29 @@ async function main() {
     "MIGRATION.md",
     "CHANGELOG.md",
     "LICENSE",
-    "src/index.js",
-    "src/cli.js",
-    "src/browser/websocket.js",
-    "src/browser/sse.js",
-    "src/core/protocols/jsonrpc.js",
-    "src/core/protocols/graphql.js",
-    "src/core/realtime/scheduler.js"
+    "dist/esm/package.json",
+    "dist/esm/index.js",
+    "dist/esm/index.d.ts",
+    "dist/esm/cli.js",
+    "dist/esm/browser/websocket.js",
+    "dist/esm/browser/sse.js",
+    "dist/esm/core/protocols/jsonrpc.js",
+    "dist/esm/core/protocols/graphql.js",
+    "dist/esm/core/realtime/scheduler.js",
+    "dist/cjs/package.json",
+    "dist/cjs/index.js",
+    "dist/cjs/index.d.ts"
   ]) {
     assert(packedFiles.includes(required), `npm pack missing required file: ${required}`);
   }
   const forbidden = packedFiles.filter(
-    (p) => p.startsWith("tests/") || p.endsWith(".tmp") || p.startsWith(".github/")
+    (p) =>
+      p.startsWith("src/") ||
+      p.startsWith("tests/") ||
+      p.startsWith("scripts/") ||
+      p.startsWith("coverage/") ||
+      p.endsWith(".tmp") ||
+      p.startsWith(".github/")
   );
   assert(forbidden.length === 0, `npm pack unexpectedly included: ${forbidden.join(", ")}`);
   console.log(`  ✓ Package tarball validated (${packedFiles.length} files, clean contents)`);

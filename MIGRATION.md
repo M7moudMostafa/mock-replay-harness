@@ -1,6 +1,24 @@
 # Migration Guide
 
-Mock & Replay Harness prioritizes backward compatibility across major releases. Existing v1.x and v2.x REST fixture files (`schemaVersion: 1`) and public APIs continue to work seamlessly in **v3.0.0** and **v4.x** (`4.0.2`).
+Mock & Replay Harness prioritizes backward compatibility across releases. Existing v1.x, v2.x, v3.x, and v4.0.x fixture files (`schemaVersion: 1`) and public APIs continue to work seamlessly in **v4.1.0**.
+
+---
+
+## Upgrading from v4.0.2 → v4.1.0 (TypeScript Migration & Dual ESM/CJS)
+
+### Compatibility Summary
+
+- **Drop-in minor upgrade with zero breaking changes** for all existing v1.x–v4.0.x consumers, fixture files, Vite configs, browser harnesses, server harnesses, and CLI commands.
+- **Dual ESM & CommonJS**: Both `import { mockReplay } from "mock-replay-harness"` (ESM) and `const { mockReplay } = require("mock-replay-harness")` (CommonJS) are now natively supported across all entry points (`.`, `./core`, `./browser`, `./vite`, `./server`).
+- **Built-in TypeScript Declarations**: Bundled `.d.ts` files and declaration maps provide full IntelliSense and strict type checking automatically — no `@types/mock-replay-harness` package is needed and no TypeScript compiler is required for JS consumers.
+- **New Optional APIs**:
+  - Runtime type guards: `isFixtureEntry()`, `isFixtureFileSchema()`, `isRealtimeSessionRecord()`.
+  - Non-mutating fixture existence check: `engine.hasFixture(req, opts)` / `harness.hasFixture(req, opts)`.
+  - Snapshot export: `engine.exportFixtures()` / `harness.exportFixtures()`.
+  - Scenario filtering on `getFixtures({ scenario })`, `getFixtureSequence(sig, { scenario })`, and `store.remove(sig, { scenario })`.
+- **Minor Validation Tightening**:
+  - Object entries in `matching.rules` must specify at least a `transform` or `signature` function (previously `{}` was accepted silently as a no-op).
+  - `new FixtureStore("")` now throws `MockReplayFixtureError` immediately instead of silently resolving `process.cwd()`.
 
 ---
 

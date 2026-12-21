@@ -9,7 +9,7 @@ import {
   MockReplayEngine,
   RealtimeScheduler,
   installFetchHarness
-} from "../../src/index.js";
+} from "../../dist/esm/index.js";
 
 export async function runMultiProtocolExample() {
   const originalFetch = globalThis.fetch;
