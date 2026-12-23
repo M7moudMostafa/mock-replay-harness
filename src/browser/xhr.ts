@@ -1,8 +1,10 @@
 import { MockReplayEngine } from "../core/engine.js";
 import { parseStructuredBody } from "../core/shared.js";
+import { buildMissStrictViolation, buildPassthroughBlockedViolation } from "../core/strict.js";
 import {
   MockReplayMissError,
   MockReplaySequenceExhaustedError,
+  MockReplayStrictError,
   type FixtureEntry,
   type MockReplayEngineOptions,
   type RequestInput
@@ -238,6 +240,17 @@ export function installXHRHarness(
       };
 
       if (!engine.shouldIntercept(this._url)) {
+        if (engine.isStrictMode() && engine.strictConfig.blockPassthrough) {
+          const violation = engine.recordStrictViolation(
+            buildPassthroughBlockedViolation(
+              { method: this._method, url: this._url },
+              engine.resolveSessionId(reqDetails),
+              engine.resolveScenario(reqDetails)
+            )
+          );
+          this._deliverStrictError(new MockReplayStrictError(violation));
+          return;
+        }
         engine.notifyPassthrough({ method: this._method, url: this._url });
         this._forwardToRealXHR(body, false, reqDetails);
         return;
@@ -250,6 +263,17 @@ export function installXHRHarness(
         const { signature, entry } = matchResult;
 
         if (entry) {
+          if (engine.isStrictMode()) {
+            const strictViolation = engine.validateStrictMatch(reqDetails, entry, {
+              sessionId: matchResult.sessionId,
+              scenario: matchResult.scenario
+            });
+            if (strictViolation) {
+              const recorded = engine.recordStrictViolation(strictViolation);
+              this._deliverStrictError(new MockReplayStrictError(recorded));
+              return;
+            }
+          }
           engine.notifyHit(entry, {
             sessionId: matchResult.sessionId,
             sequenceIndex: matchResult.sequenceIndex,
@@ -275,6 +299,18 @@ export function installXHRHarness(
             label: matchResult.label,
             diagnostics: matchResult.diagnostics
           });
+          const shouldFailStrict =
+            engine.isStrictMode() &&
+            (matchResult.exhausted
+              ? engine.strictConfig.failOnSequenceExhausted
+              : engine.strictConfig.failOnMissing);
+          if (shouldFailStrict) {
+            const violation = engine.recordStrictViolation(
+              buildMissStrictViolation(reqDetails, matchResult)
+            );
+            this._deliverStrictError(new MockReplayStrictError(violation));
+            return;
+          }
           const err = matchResult.exhausted
             ? new MockReplaySequenceExhaustedError(signature, this._method, this._url, {
                 sessionId: matchResult.sessionId,
@@ -363,6 +399,18 @@ export function installXHRHarness(
       } else {
         this._schedule(complete, Math.max(0, engine.replayDelayMs));
       }
+    }
+
+    private _deliverStrictError(error: MockReplayStrictError): void {
+      if (!this._async) {
+        this._status = 0;
+        this._statusText = "";
+        this._responseText = "";
+        this._response = null;
+        this._readyState = HarnessedXMLHttpRequest.DONE;
+        throw error;
+      }
+      this._deliverMissError(error);
     }
 
     private _deliverMissError(error: Error): void {

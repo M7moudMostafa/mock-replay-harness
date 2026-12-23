@@ -4,6 +4,35 @@ All notable changes to **Mock & Replay Harness** will be documented in this file
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [4.1.2] - 2026-12-23
+
+**Release Identity:** Automated Testing Ecosystem (Vitest & Playwright E2E), First-Class Strict Mode, Pure Node.js Environment Support & CI/CD Readiness
+
+### Added
+
+- **First-Class Vitest Integration (`mock-replay-harness/vitest`, `src/vitest/index.ts`)**:
+  - Added `createVitestHarness()`, `setupMockReplay()`, `withMockReplay()`, and `createVitestFixture()` (compatible with Vitest `test.extend()` destructured fixtures) for deterministic, isolated unit and integration tests across REST, JSON-RPC 2.0, GraphQL, WebSocket, and SSE in both Node.js and DOM (`happy-dom` / `jsdom`) environments.
+  - Added reusable testing assertions (`assertRequested`, `assertNotRequested`, `assertRequestCount`, `assertNoMisses`, `assertNoStrictViolations`, `assertAllFixturesUsed`, `assertStrict`, `assertRealtimeReplayed`, `getInteractions`, `getTestSummary`, `formatTestSummary`, `MockReplayAssertionError`) and Vitest `expect.extend()` custom matchers (`mockReplayMatchers`, `registerMockReplayMatchers`: `toHaveReplayed`, `toHaveRequested`, `toHaveNoMissedRequests`, `toHaveNoStrictViolations`, `toHaveUsedAllFixtures`, `toHaveReplayedRealtime`).
+- **First-Class Playwright E2E Integration (`mock-replay-harness/playwright`, `src/playwright/index.ts`)**:
+  - Added `attachPlaywrightHarness()`, `createPlaywrightFixture()` (supporting both `"page"` and `"context"` targets with automatic `testInfo` parallel-worker isolation), and `createPlaywrightInitScript()` with zero runtime dependency on `@playwright/test`.
+  - Supports browser network interception via `page.route()` / `context.route()` (REST, JSON-RPC 2.0, GraphQL, and `text/event-stream` SSE recording/replay) and `routeWebSocket()` (text and base64-encoded binary WebSocket recording/replay with `RealtimeScheduler` and `syncOutgoing`), plus optional hybrid Node.js `fetch` and `node:http`/`node:https` interception sharing the same isolated engine.
+- **First-Class Strict Mode (`src/core/strict.ts`, `MockReplayStrictError`)**:
+  - Upgraded `"strict"` mode from a replay alias into a comprehensive deterministic enforcement mode (`mode: "strict"` or `strict: true | StrictModeOptions`) with structured `StrictViolation` tracking (`missing-fixture`, `request-mismatch`, `sequence-exhausted`, `unexpected-request`, `response-mismatch`, `realtime-miss`, `passthrough-blocked`, `unused-fixture`), automatic sequence exhaustion failure, response integrity validation, custom `validateMatch` hooks, unused fixture tracking (`getUnusedFixtures()`), and `assertStrict()`.
+  - Added stable `readonly code` properties across all custom error classes (`MOCK_REPLAY_CONFIG_ERROR`, `MOCK_REPLAY_MISS`, `MOCK_REPLAY_SEQUENCE_EXHAUSTED`, `MOCK_REPLAY_FIXTURE_ERROR`, `MOCK_REPLAY_STRICT_ERROR`, `MOCK_REPLAY_ASSERTION_ERROR`).
+- **Pure Node.js Environment Support (`src/server/node-http.ts`, `src/server/node-realtime.ts`, `src/server/index.ts`)**:
+  - Added `installNodeHttpHarness()` and `parseNodeHttpArgs()` for zero-dependency recording and deterministic offline replay of native Node.js `node:http` and `node:https` clients (`http.request`, `http.get`, `https.request`, `https.get`).
+  - Added pure-Node real-time support (`replayRealtimeInNode()`, `createNodeFetchEventSourceClass()`, `createNodeReplayWebSocketClass()`) enabling WebSocket and SSE recording/replay directly in Node.js 18–24 without requiring `window`, `document`, `happy-dom`, or `jsdom`.
+  - Enhanced `installServerHarness()` with `interceptFetch`, `interceptNodeHttp`, `readOnly`, `saveFixtures()`, and strict mode controller methods.
+- **CI/CD Readiness & Parallel Test Isolation (`src/testing/ci.ts`, `src/testing/isolation.ts`)**:
+  - Added `isCIEnvironment()`, `resolveTestMode()` (automatically enforcing `"strict"` mode and blocking accidental `"record"` mode in CI), `hashTestIdentifier()`, `slugifyTestSegment()`, `resolveTestFixturePath()`, and `createIsolatedSessionId()` for collision-free parallel Vitest threads and sharded Playwright workers.
+  - Added runnable examples (`examples/vitest-testing/`, `examples/playwright-e2e/`) verified automatically by `tests/examples.test.ts` and practical CI/CD pipeline templates (`examples/ci-cd/` for GitHub Actions, GitLab CI, CircleCI, and Azure Pipelines).
+
+### Changed
+
+- **Package Exports & Optional Peer Dependencies (`package.json`, `scripts/verify-package.mjs`)**:
+  - Added dual ESM & CommonJS subpath exports for `mock-replay-harness/vitest` and `mock-replay-harness/playwright` with matching `.d.ts`, `.d.ts.map`, and `.js.map` files, while maintaining zero runtime dependencies and a 100% browser-safe `mock-replay-harness/browser` bundle.
+  - Added optional peer dependency declarations for `vitest >= 1.0.0` and `@playwright/test >= 1.40.0`.
+
 ## [4.1.1] - 2026-12-21
 
 **Release Identity:** Production Developer Experience, Modern Linting & Formatting, Automated Git Hooks, CI Hardening & Open-Source Standards

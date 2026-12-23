@@ -834,6 +834,7 @@ export interface MockReplayEngineOptions {
   onRecord?: (entry: FixtureEntry) => void | Promise<void>;
   onReplay?: (entry: FixtureEntry, meta: HitNotificationMeta) => void;
   onMiss?: (signature: string, request: RequestInput, meta: MissNotificationMeta) => void;
+  onStrictViolation?: (violation: StrictViolation) => void;
   matchFn?: (input: RequestInput) => string;
   matching?: MatchingOptions;
   protocols?: ProtocolsOptions;
@@ -842,6 +843,7 @@ export interface MockReplayEngineOptions {
   sequencing?: SequencingOptions;
   stateful?: StatefulOptions;
   sanitization?: SanitizationOptions;
+  strict?: boolean | StrictModeOptions;
   silent?: boolean;
   verbose?: boolean;
   // Backward-compatible v1.x top-level shortcuts
@@ -869,6 +871,7 @@ export interface NormalizedEngineConfig {
   onRecord?: (entry: FixtureEntry) => void | Promise<void>;
   onReplay?: (entry: FixtureEntry, meta: HitNotificationMeta) => void;
   onMiss?: (signature: string, request: RequestInput, meta: MissNotificationMeta) => void;
+  onStrictViolation?: (violation: StrictViolation) => void;
   matchFn?: (input: RequestInput) => string;
   fixtures?: FixturesInput;
   realtimeSessions?: RealtimeSessionsInput;
@@ -879,6 +882,89 @@ export interface NormalizedEngineConfig {
   sequencing: NormalizedSequencingConfig;
   stateful: NormalizedStatefulConfig;
   sanitization: NormalizedSanitizationConfig;
+  strict: NormalizedStrictConfig;
+}
+
+// ---------------------------------------------------------------------------
+// Strict Mode Types
+// ---------------------------------------------------------------------------
+
+export type StrictViolationKind =
+  | "missing-fixture"
+  | "unexpected-request"
+  | "sequence-exhausted"
+  | "request-mismatch"
+  | "response-mismatch"
+  | "realtime-miss"
+  | "passthrough-blocked"
+  | "unused-fixture";
+
+export interface StrictResponseCheckResult {
+  valid: boolean;
+  reason?: string;
+  expected?: unknown;
+  actual?: unknown;
+}
+
+export interface StrictModeOptions {
+  enabled?: boolean;
+  failOnMissing?: boolean;
+  failOnSequenceExhausted?: boolean;
+  failOnRealtimeMiss?: boolean;
+  blockPassthrough?: boolean;
+  failOnUnusedFixtures?: boolean;
+  validateResponses?: boolean;
+  throwOnRealtimeMiss?: boolean;
+  validateMatch?: (
+    request: RequestInput,
+    entry: FixtureEntry
+  ) => boolean | string | StrictResponseCheckResult | void;
+}
+
+export interface NormalizedStrictConfig {
+  enabled: boolean;
+  failOnMissing: boolean;
+  failOnSequenceExhausted: boolean;
+  failOnRealtimeMiss: boolean;
+  blockPassthrough: boolean;
+  failOnUnusedFixtures: boolean;
+  validateResponses: boolean;
+  throwOnRealtimeMiss: boolean;
+  validateMatch?: (
+    request: RequestInput,
+    entry: FixtureEntry
+  ) => boolean | string | StrictResponseCheckResult | void;
+}
+
+export interface StrictViolation {
+  kind: StrictViolationKind;
+  message: string;
+  method?: string;
+  url?: string;
+  protocol?: ProtocolName | RealtimeKind;
+  signature?: string;
+  sessionId?: string;
+  scenario?: string;
+  diagnostics?: MissDiagnostics | null;
+  expected?: unknown;
+  actual?: unknown;
+  hint?: string;
+  timestamp: string;
+}
+
+export type StrictViolationInput = Omit<StrictViolation, "timestamp"> & {
+  timestamp?: string;
+};
+
+export interface UnusedFixturesOptions {
+  scenario?: string | null;
+  sessionId?: string | null;
+  allScenarios?: boolean;
+}
+
+export interface AssertStrictOptions {
+  failOnUnusedFixtures?: boolean;
+  scenario?: string | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -973,8 +1059,11 @@ export interface InstallHarnessOptions extends MockReplayEngineOptions {
 }
 
 export interface ServerHarnessOptions extends MockReplayEngineOptions {
+  interceptFetch?: boolean;
+  interceptNodeHttp?: boolean;
   interceptWebSocket?: boolean;
   interceptSSE?: boolean;
+  readOnly?: boolean;
 }
 
 export interface VitePluginOptions extends InstallHarnessOptions {
@@ -1078,7 +1167,47 @@ function formatDiagnosticsHint(diagnostics?: MissDiagnostics | null): string {
   return lines.length > 0 ? `\n${lines.join("\n")}` : "";
 }
 
+function formatExpectedActual(expected: unknown, actual: unknown): string {
+  const parts: string[] = [];
+  if (expected !== undefined) {
+    const expStr = typeof expected === "string" ? expected : JSON.stringify(expected);
+    parts.push(`Expected: ${expStr}`);
+  }
+  if (actual !== undefined) {
+    const actStr = typeof actual === "string" ? actual : JSON.stringify(actual);
+    parts.push(`Actual: ${actStr}`);
+  }
+  return parts.length > 0 ? `\n${parts.join("\n")}` : "";
+}
+
+function formatStrictErrorMessage(violations: readonly StrictViolation[]): string {
+  if (violations.length === 1) {
+    const v = violations[0];
+    const metaParts: string[] = [];
+    if (v.signature) metaParts.push(`signature: ${v.signature}`);
+    if (v.protocol) metaParts.push(`protocol: ${v.protocol}`);
+    if (v.sessionId) metaParts.push(`session: ${v.sessionId}`);
+    if (v.scenario) metaParts.push(`scenario: ${v.scenario}`);
+    const metaSuffix = metaParts.length > 0 ? ` (${metaParts.join(", ")})` : "";
+    const diffSuffix = formatExpectedActual(v.expected, v.actual);
+    const diagSuffix = formatDiagnosticsHint(v.diagnostics);
+    const hintSuffix = v.hint ? `\nHow to fix: ${v.hint}` : "";
+    return `[Mock & Replay Harness] Strict mode violation (${v.kind}): ${v.message}${metaSuffix}${diffSuffix}${diagSuffix}${hintSuffix}`;
+  }
+
+  const lines = [
+    `[Mock & Replay Harness] Strict mode failed with ${violations.length} violation(s):`
+  ];
+  for (let i = 0; i < violations.length; i++) {
+    const v = violations[i];
+    const hintSuffix = v.hint ? ` (${v.hint})` : "";
+    lines.push(`  ${i + 1}. [${v.kind}] ${v.message}${hintSuffix}`);
+  }
+  return lines.join("\n");
+}
+
 export class MockReplayMissError extends Error {
+  readonly code: string = "MOCK_REPLAY_MISS";
   readonly signature: string;
   readonly method: string;
   readonly url: string;
@@ -1118,6 +1247,7 @@ export class MockReplayMissError extends Error {
 }
 
 export class MockReplaySequenceExhaustedError extends MockReplayMissError {
+  override readonly code = "MOCK_REPLAY_SEQUENCE_EXHAUSTED";
   readonly total: number;
 
   constructor(
@@ -1141,7 +1271,50 @@ export class MockReplaySequenceExhaustedError extends MockReplayMissError {
   }
 }
 
+export class MockReplayStrictError extends Error {
+  readonly code = "MOCK_REPLAY_STRICT_ERROR";
+  readonly kind: StrictViolationKind;
+  readonly violations: StrictViolation[];
+  readonly signature?: string;
+  readonly method?: string;
+  readonly url?: string;
+  readonly protocol?: ProtocolName | RealtimeKind;
+  readonly sessionId?: string;
+  readonly scenario?: string;
+  readonly diagnostics?: MissDiagnostics | null;
+  readonly expected?: unknown;
+  readonly actual?: unknown;
+
+  constructor(violationOrList: StrictViolation | readonly StrictViolation[]) {
+    const list: StrictViolation[] = Array.isArray(violationOrList)
+      ? (violationOrList as readonly StrictViolation[]).map((item) => ({ ...item }))
+      : [{ ...(violationOrList as StrictViolation) }];
+    const primary: StrictViolation = list[0] ?? {
+      kind: "unexpected-request",
+      message: "Strict mode violation.",
+      timestamp: new Date().toISOString()
+    };
+    const effectiveList: StrictViolation[] = list.length > 0 ? list : [primary];
+
+    super(formatStrictErrorMessage(effectiveList));
+    Object.setPrototypeOf(this, new.target.prototype);
+    this.name = "MockReplayStrictError";
+    this.kind = primary.kind;
+    this.violations = effectiveList;
+    if (primary.signature !== undefined) this.signature = primary.signature;
+    if (primary.method !== undefined) this.method = primary.method;
+    if (primary.url !== undefined) this.url = primary.url;
+    if (primary.protocol !== undefined) this.protocol = primary.protocol;
+    if (primary.sessionId !== undefined) this.sessionId = primary.sessionId;
+    if (primary.scenario !== undefined) this.scenario = primary.scenario;
+    if (primary.diagnostics !== undefined) this.diagnostics = primary.diagnostics;
+    if (primary.expected !== undefined) this.expected = primary.expected;
+    if (primary.actual !== undefined) this.actual = primary.actual;
+  }
+}
+
 export class MockReplayConfigError extends Error {
+  readonly code = "MOCK_REPLAY_CONFIG_ERROR";
   readonly field?: string;
 
   constructor(message: string, field?: string) {
@@ -1155,6 +1328,7 @@ export class MockReplayConfigError extends Error {
 }
 
 export class MockReplayFixtureError extends Error {
+  readonly code = "MOCK_REPLAY_FIXTURE_ERROR";
   readonly filePath?: string;
   override readonly cause?: unknown;
 

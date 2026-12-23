@@ -5,11 +5,16 @@ import {
   serializeWebSocketPayload
 } from "../core/realtime/binary.js";
 import { RealtimeScheduler } from "../core/realtime/scheduler.js";
-import type {
-  MockReplayEngineOptions,
-  RealtimeConnectionHandle,
-  RealtimeEvent,
-  RealtimeSessionRecord
+import {
+  buildPassthroughBlockedViolation,
+  buildRealtimeMissStrictViolation
+} from "../core/strict.js";
+import {
+  MockReplayStrictError,
+  type MockReplayEngineOptions,
+  type RealtimeConnectionHandle,
+  type RealtimeEvent,
+  type RealtimeSessionRecord
 } from "../core/types.js";
 import {
   CompatEventRegistry,
@@ -107,6 +112,16 @@ export function installWebSocketHarness(
       const protocolList = normalizeProtocols(protocols);
 
       if (!engine.realtime.shouldIntercept("websocket", urlStr, protocolList)) {
+        if (engine.isStrictMode() && engine.strictConfig.blockPassthrough) {
+          const violation = engine.recordStrictViolation(
+            buildPassthroughBlockedViolation(
+              { url: urlStr, protocol: "websocket" },
+              engine.getActiveSessionId(),
+              engine.getScenario()
+            )
+          );
+          throw new MockReplayStrictError(violation);
+        }
         engine.notifyPassthrough({ protocol: "websocket", url: urlStr });
         return (protocols !== undefined
           ? new OriginalWebSocket(url, protocols)
@@ -128,6 +143,20 @@ export function installWebSocketHarness(
         }
 
         if (engine.isReplayOnlyMode()) {
+          if (engine.isStrictMode() && engine.strictConfig.failOnRealtimeMiss) {
+            const violation = engine.recordStrictViolation(
+              buildRealtimeMissStrictViolation(
+                "websocket",
+                urlStr,
+                match.signature,
+                engine.getActiveSessionId(),
+                engine.getScenario()
+              )
+            );
+            if (engine.strictConfig.throwOnRealtimeMiss) {
+              throw new MockReplayStrictError(violation);
+            }
+          }
           this._deliverMiss();
           return this;
         }

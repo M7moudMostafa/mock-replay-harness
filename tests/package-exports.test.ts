@@ -26,7 +26,9 @@ describe("Package Exports, Dual ESM/CJS Consumption, TypeScript Contracts & Back
       "core/index.js",
       "browser/index.js",
       "server/index.js",
-      "vite/index.js"
+      "vite/index.js",
+      "vitest/index.js",
+      "playwright/index.js"
     ];
 
     for (const subpath of subpaths) {
@@ -65,12 +67,15 @@ describe("Package Exports, Dual ESM/CJS Consumption, TypeScript Contracts & Back
     const distEsmBrowser = path.join(ROOT, "dist/esm/browser/index.js").replace(/\\/g, "/");
     const distEsmServer = path.join(ROOT, "dist/esm/server/index.js").replace(/\\/g, "/");
     const distEsmVite = path.join(ROOT, "dist/esm/vite/index.js").replace(/\\/g, "/");
+    const distEsmVitest = path.join(ROOT, "dist/esm/vitest/index.js").replace(/\\/g, "/");
+    const distEsmPlaywright = path.join(ROOT, "dist/esm/playwright/index.js").replace(/\\/g, "/");
 
     fs.writeFileSync(
       path.join(consumerDir, "consumer.ts"),
       `
 import {
   MockReplayEngine,
+  MockReplayStrictError,
   FixtureStore,
   RealtimeScheduler,
   isFixtureEntry,
@@ -81,11 +86,31 @@ import {
   type MatchResult
 } from "${distEsmIndex}";
 import { installHarness, type BrowserHarnessController } from "${distEsmBrowser}";
-import { installServerHarness, type ServerHarnessController } from "${distEsmServer}";
+import {
+  installServerHarness,
+  installNodeHttpHarness,
+  replayRealtimeInNode,
+  type ServerHarnessController
+} from "${distEsmServer}";
 import { mockReplay, type MockReplayVitePlugin } from "${distEsmVite}";
+import {
+  createVitestHarness,
+  setupMockReplay,
+  withMockReplay,
+  createVitestFixture,
+  mockReplayMatchers,
+  type VitestHarnessController
+} from "${distEsmVitest}";
+import {
+  attachPlaywrightHarness,
+  createPlaywrightFixture,
+  createPlaywrightInitScript,
+  type PlaywrightHarnessController
+} from "${distEsmPlaywright}";
 
 const opts: MockReplayEngineOptions = {
-  mode: "auto",
+  mode: "strict",
+  strict: { failOnUnusedFixtures: true, blockPassthrough: true },
   matching: { ignoreUuids: true, matchHeaders: ["x-tenant"] },
   protocols: { jsonRpc: { ignoreId: true }, graphql: { matchQuery: "anonymous-only" } },
   realtime: { timing: "instant", websocket: { syncOutgoing: true }, sse: true }
@@ -108,13 +133,26 @@ export {
   plugin,
   sched,
   checkEntry,
+  MockReplayStrictError,
   FixtureStore,
   installHarness,
   installServerHarness,
+  installNodeHttpHarness,
+  replayRealtimeInNode,
+  createVitestHarness,
+  setupMockReplay,
+  withMockReplay,
+  createVitestFixture,
+  mockReplayMatchers,
+  attachPlaywrightHarness,
+  createPlaywrightFixture,
+  createPlaywrightInitScript,
   isFixtureFileSchema,
   isRealtimeSessionRecord,
   type BrowserHarnessController,
-  type ServerHarnessController
+  type ServerHarnessController,
+  type VitestHarnessController,
+  type PlaywrightHarnessController
 };
 `,
       "utf-8"

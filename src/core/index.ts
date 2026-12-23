@@ -85,15 +85,27 @@ export {
   type StoreSaveOptions
 } from "./store.js";
 export {
+  buildMissStrictViolation,
+  buildPassthroughBlockedViolation,
+  buildRealtimeMissStrictViolation,
+  buildUnusedFixtureViolation,
+  classifyMissViolationKind,
+  createStrictViolation,
+  getFixtureIdentityKey,
+  validateFixtureResponse
+} from "./strict.js";
+export {
   MockReplayConfigError,
   MockReplayFixtureError,
   MockReplayMissError,
   MockReplaySequenceExhaustedError,
+  MockReplayStrictError,
   isFixtureEntry,
   isFixtureFileSchema,
   isRealtimeSessionRecord
 } from "./types.js";
 export type {
+  AssertStrictOptions,
   BuiltInProtocolName,
   CompiledRegexRule,
   CustomProtocolMatcher,
@@ -146,6 +158,7 @@ export type {
   NormalizedSanitizationConfig,
   NormalizedSequencingConfig,
   NormalizedStatefulConfig,
+  NormalizedStrictConfig,
   OpenApiImportOptions,
   OpenApiSpec,
   PassthroughNotificationMeta,
@@ -194,6 +207,12 @@ export type {
   SessionStats,
   StartupBannerDetails,
   StatefulOptions,
+  StrictModeOptions,
+  StrictResponseCheckResult,
+  StrictViolation,
+  StrictViolationInput,
+  StrictViolationKind,
+  UnusedFixturesOptions,
   UrlPattern,
   VitePluginOptions,
   WebSocketRealtimeOptions
@@ -216,5 +235,6 @@ export {
   normalizeSanitizationConfig,
   normalizeSequencingConfig,
   normalizeStatefulConfig,
+  normalizeStrictConfig,
   resolveMode
 } from "./config.js";

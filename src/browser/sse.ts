@@ -1,10 +1,15 @@
 import { MockReplayEngine } from "../core/engine.js";
 import { RealtimeScheduler } from "../core/realtime/scheduler.js";
-import type {
-  MockReplayEngineOptions,
-  RealtimeConnectionHandle,
-  RealtimeEvent,
-  RealtimeSessionRecord
+import {
+  buildPassthroughBlockedViolation,
+  buildRealtimeMissStrictViolation
+} from "../core/strict.js";
+import {
+  MockReplayStrictError,
+  type MockReplayEngineOptions,
+  type RealtimeConnectionHandle,
+  type RealtimeEvent,
+  type RealtimeSessionRecord
 } from "../core/types.js";
 import {
   CompatEventRegistry,
@@ -87,6 +92,16 @@ export function installSSEHarness(
       const urlStr = typeof url === "string" ? url : url.toString();
 
       if (!engine.realtime.shouldIntercept("sse", urlStr)) {
+        if (engine.isStrictMode() && engine.strictConfig.blockPassthrough) {
+          const violation = engine.recordStrictViolation(
+            buildPassthroughBlockedViolation(
+              { url: urlStr, protocol: "sse" },
+              engine.getActiveSessionId(),
+              engine.getScenario()
+            )
+          );
+          throw new MockReplayStrictError(violation);
+        }
         engine.notifyPassthrough({ protocol: "sse", url: urlStr });
         return new OriginalEventSource(url, eventSourceInitDict) as unknown as HarnessedEventSource;
       }
@@ -104,6 +119,20 @@ export function installSSEHarness(
         }
 
         if (engine.isReplayOnlyMode()) {
+          if (engine.isStrictMode() && engine.strictConfig.failOnRealtimeMiss) {
+            const violation = engine.recordStrictViolation(
+              buildRealtimeMissStrictViolation(
+                "sse",
+                urlStr,
+                match.signature,
+                engine.getActiveSessionId(),
+                engine.getScenario()
+              )
+            );
+            if (engine.strictConfig.throwOnRealtimeMiss) {
+              throw new MockReplayStrictError(violation);
+            }
+          }
           this._deliverMiss();
           return this;
         }

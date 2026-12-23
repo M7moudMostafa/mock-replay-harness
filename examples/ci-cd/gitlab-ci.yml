@@ -1,0 +1,30 @@
+stages:
+  - validate
+  - test
+
+variables:
+  CI: "true"
+  MOCK_REPLAY_MODE: "strict"
+  MOCK_REPLAY_SPEED: "instant"
+
+validate-fixtures:
+  stage: validate
+  image: node:22-alpine
+  script:
+    - npm ci
+    - npx mock-replay-harness validate fixtures/mock-replay-session.json
+
+vitest-offline:
+  stage: test
+  image: node:22-alpine
+  script:
+    - npm ci
+    - npx vitest run --pool=threads
+
+playwright-e2e-offline:
+  stage: test
+  image: mcr.microsoft.com/playwright:v1.50.0-noble
+  parallel: 4
+  script:
+    - npm ci
+    - npx playwright test --workers=2 --shard=${CI_NODE_INDEX}/${CI_NODE_TOTAL}

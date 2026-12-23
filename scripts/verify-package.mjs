@@ -55,6 +55,8 @@ async function main() {
     "browser/index",
     "server/index",
     "vite/index",
+    "vitest/index",
+    "playwright/index",
     "cli"
   ];
   for (const formatDir of ["esm", "cjs"]) {
@@ -74,6 +76,8 @@ async function main() {
   // 3. Verify all ESM and CommonJS entry points load cleanly with expected public APIs
   const mainExports = [
     "MockReplayEngine",
+    "MockReplayStrictError",
+    "MockReplayAssertionError",
     "FixtureStore",
     "installHarness",
     "installFetchHarness",
@@ -81,9 +85,19 @@ async function main() {
     "installWebSocketHarness",
     "installSSEHarness",
     "installServerHarness",
+    "installNodeHttpHarness",
+    "replayRealtimeInNode",
     "mockReplay",
     "mockReplayVitePlugin",
     "mockReplayHarness",
+    "createVitestHarness",
+    "setupMockReplay",
+    "withMockReplay",
+    "createVitestFixture",
+    "registerMockReplayMatchers",
+    "attachPlaywrightHarness",
+    "createPlaywrightFixture",
+    "createPlaywrightInitScript",
     "createRequestMatcher",
     "createProtocolRegistry",
     "RealtimeScheduler",
@@ -91,6 +105,8 @@ async function main() {
     "createSSEParser",
     "createLogger",
     "resolveMode",
+    "resolveTestMode",
+    "isCIEnvironment",
     "isFixtureEntry",
     "isFixtureFileSchema",
     "isRealtimeSessionRecord"
@@ -101,12 +117,18 @@ async function main() {
   const browserEsm = await import(pathToFileURL(path.join(ROOT, "dist/esm/browser/index.js")).href);
   const serverEsm = await import(pathToFileURL(path.join(ROOT, "dist/esm/server/index.js")).href);
   const viteEsm = await import(pathToFileURL(path.join(ROOT, "dist/esm/vite/index.js")).href);
+  const vitestEsm = await import(pathToFileURL(path.join(ROOT, "dist/esm/vitest/index.js")).href);
+  const playwrightEsm = await import(
+    pathToFileURL(path.join(ROOT, "dist/esm/playwright/index.js")).href
+  );
 
   const mainCjs = requireCjs(path.join(ROOT, "dist/cjs/index.js"));
   const coreCjs = requireCjs(path.join(ROOT, "dist/cjs/core/index.js"));
   const browserCjs = requireCjs(path.join(ROOT, "dist/cjs/browser/index.js"));
   const serverCjs = requireCjs(path.join(ROOT, "dist/cjs/server/index.js"));
   const viteCjs = requireCjs(path.join(ROOT, "dist/cjs/vite/index.js"));
+  const vitestCjs = requireCjs(path.join(ROOT, "dist/cjs/vitest/index.js"));
+  const playwrightCjs = requireCjs(path.join(ROOT, "dist/cjs/playwright/index.js"));
 
   for (const name of mainExports) {
     assert(typeof mainEsm[name] === "function", `Main ESM export missing "${name}"`);
@@ -141,6 +163,14 @@ async function main() {
     typeof serverCjs.installServerHarness === "function",
     "Server CJS export missing installServerHarness"
   );
+  assert(
+    typeof serverEsm.installNodeHttpHarness === "function",
+    "Server ESM export missing installNodeHttpHarness"
+  );
+  assert(
+    typeof serverCjs.installNodeHttpHarness === "function",
+    "Server CJS export missing installNodeHttpHarness"
+  );
   assert(typeof viteEsm.mockReplay === "function", "Vite ESM export missing mockReplay");
   assert(typeof viteCjs.mockReplay === "function", "Vite CJS export missing mockReplay");
   assert(
@@ -151,6 +181,24 @@ async function main() {
     typeof viteCjs.mockReplayVitePlugin === "function",
     "Vite CJS export missing mockReplayVitePlugin"
   );
+  for (const name of [
+    "createVitestHarness",
+    "setupMockReplay",
+    "withMockReplay",
+    "createVitestFixture",
+    "registerMockReplayMatchers"
+  ]) {
+    assert(typeof vitestEsm[name] === "function", `Vitest ESM export missing "${name}"`);
+    assert(typeof vitestCjs[name] === "function", `Vitest CJS export missing "${name}"`);
+  }
+  for (const name of [
+    "attachPlaywrightHarness",
+    "createPlaywrightFixture",
+    "createPlaywrightInitScript"
+  ]) {
+    assert(typeof playwrightEsm[name] === "function", `Playwright ESM export missing "${name}"`);
+    assert(typeof playwrightCjs[name] === "function", `Playwright CJS export missing "${name}"`);
+  }
   console.log("  ✓ All ESM and CommonJS package exports resolved and verified");
 
   // 4. Verify browser entry bundles cleanly for `--platform=browser` with zero Node built-ins
@@ -226,9 +274,18 @@ async function main() {
     "dist/esm/core/protocols/jsonrpc.js",
     "dist/esm/core/protocols/graphql.js",
     "dist/esm/core/realtime/scheduler.js",
+    "dist/esm/core/strict.js",
+    "dist/esm/server/node-http.js",
+    "dist/esm/server/node-realtime.js",
+    "dist/esm/vitest/index.js",
+    "dist/esm/vitest/index.d.ts",
+    "dist/esm/playwright/index.js",
+    "dist/esm/playwright/index.d.ts",
     "dist/cjs/package.json",
     "dist/cjs/index.js",
-    "dist/cjs/index.d.ts"
+    "dist/cjs/index.d.ts",
+    "dist/cjs/vitest/index.js",
+    "dist/cjs/playwright/index.js"
   ]) {
     assert(packedFiles.includes(required), `npm pack missing required file: ${required}`);
   }

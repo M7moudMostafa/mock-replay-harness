@@ -1,6 +1,6 @@
 {
   "name": "mock-replay-harness",
-  "version": "4.1.1",
+  "version": "4.1.2",
   "description": "Mock & Replay Harness — deterministic, TypeScript-native, multi-protocol (REST, JSON-RPC 2.0, GraphQL) and real-time (WebSocket, SSE) recording and replay engine for offline frontend development and testing.",
   "type": "module",
   "main": "./dist/cjs/index.js",
@@ -66,6 +66,26 @@
         "default": "./dist/cjs/vite/index.js"
       }
     },
+    "./vitest": {
+      "import": {
+        "types": "./dist/esm/vitest/index.d.ts",
+        "default": "./dist/esm/vitest/index.js"
+      },
+      "require": {
+        "types": "./dist/cjs/vitest/index.d.ts",
+        "default": "./dist/cjs/vitest/index.js"
+      }
+    },
+    "./playwright": {
+      "import": {
+        "types": "./dist/esm/playwright/index.d.ts",
+        "default": "./dist/esm/playwright/index.js"
+      },
+      "require": {
+        "types": "./dist/cjs/playwright/index.d.ts",
+        "default": "./dist/cjs/playwright/index.js"
+      }
+    },
     "./package.json": "./package.json"
   },
   "files": [
@@ -80,10 +100,18 @@
     "node": ">=18.0.0"
   },
   "peerDependencies": {
-    "vite": ">=4.0.0"
+    "@playwright/test": ">=1.40.0",
+    "vite": ">=4.0.0",
+    "vitest": ">=1.0.0"
   },
   "peerDependenciesMeta": {
+    "@playwright/test": {
+      "optional": true
+    },
     "vite": {
+      "optional": true
+    },
+    "vitest": {
       "optional": true
     }
   },
@@ -107,6 +135,12 @@
     "xmlhttprequest",
     "vite",
     "vite-plugin",
+    "vitest",
+    "playwright",
+    "e2e",
+    "strict-mode",
+    "automated-testing",
+    "ci-cd",
     "offline",
     "fixtures",
     "recording",

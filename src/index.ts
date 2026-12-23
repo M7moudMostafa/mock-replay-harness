@@ -13,6 +13,7 @@ export {
   MockReplayFixtureError,
   MockReplayMissError,
   MockReplaySequenceExhaustedError,
+  MockReplayStrictError,
   REDACTED_PLACEHOLDER,
   RealtimeScheduler,
   RealtimeSessionManager,
@@ -24,9 +25,14 @@ export {
   VALID_MODES,
   VALID_REALTIME_TIMING_MODES,
   adaptJsonRpcResponse,
+  buildMissStrictViolation,
+  buildPassthroughBlockedViolation,
+  buildRealtimeMissStrictViolation,
   buildRealtimeSignature,
   buildRequestSignature,
+  buildUnusedFixtureViolation,
   canonicalizeGraphQLQuery,
+  classifyMissViolationKind,
   cloneDeep,
   createGraphQLProtocolMatcher,
   createJsonRpcProtocolMatcher,
@@ -37,6 +43,7 @@ export {
   createSSEParser,
   createSanitizer,
   createSeedFixture,
+  createStrictViolation,
   decodeBase64ToBytes,
   deserializeWebSocketPayload,
   detectGraphQLRequest,
@@ -46,6 +53,7 @@ export {
   formatSSEEvent,
   formatStartupBanner,
   generateFixturesFromOpenApi,
+  getFixtureIdentityKey,
   isBinaryPayload,
   isFixtureEntry,
   isFixtureFileSchema,
@@ -62,6 +70,7 @@ export {
   normalizeSanitizationConfig,
   normalizeSequencingConfig,
   normalizeStatefulConfig,
+  normalizeStrictConfig,
   normalizeUrl,
   parseGraphQLDocument,
   parseJsonPath,
@@ -70,10 +79,12 @@ export {
   sanitizeValue,
   scrubObject,
   serializeWebSocketPayload,
-  shouldInterceptUrl
+  shouldInterceptUrl,
+  validateFixtureResponse
 } from "./core/index.js";
 
 export type {
+  AssertStrictOptions,
   BuildRealtimeSignatureOptions,
   BuiltInProtocolName,
   CompiledRegexRule,
@@ -137,6 +148,7 @@ export type {
   NormalizedSanitizationConfig,
   NormalizedSequencingConfig,
   NormalizedStatefulConfig,
+  NormalizedStrictConfig,
   OpenApiImportOptions,
   OpenApiSpec,
   ParsedGraphQLDocument,
@@ -200,6 +212,12 @@ export type {
   StoreRemoveOptions,
   StoreRemoveRealtimeOptions,
   StoreSaveOptions,
+  StrictModeOptions,
+  StrictResponseCheckResult,
+  StrictViolation,
+  StrictViolationInput,
+  StrictViolationKind,
+  UnusedFixturesOptions,
   UrlPattern,
   VitePluginOptions,
   WebSocketRealtimeOptions
@@ -225,4 +243,85 @@ export {
   type ViteResolvedConfigLike
 } from "./vite/index.js";
 
-export { installServerHarness, type ServerHarnessController } from "./server/index.js";
+export {
+  createNodeFetchEventSourceClass,
+  createNodeReplayWebSocketClass,
+  installNodeHttpHarness,
+  installServerHarness,
+  parseNodeHttpArgs,
+  replayRealtimeInNode,
+  type NodeRealtimeReplayOptions,
+  type NodeRealtimeReplayResult,
+  type ServerHarnessController
+} from "./server/index.js";
+
+export {
+  MockReplayAssertionError,
+  assertAllFixturesUsed,
+  assertNoMisses,
+  assertNoStrictViolations,
+  assertNotRequested,
+  assertRealtimeReplayed,
+  assertRequestCount,
+  assertRequested,
+  assertStrict,
+  createIsolatedSessionId,
+  extractEngine,
+  formatTestSummary,
+  getInteractions,
+  getTestSummary,
+  hashTestIdentifier,
+  isCIEnvironment,
+  matchesInteraction,
+  mockReplayMatchers,
+  registerMockReplayMatchers,
+  resolveTestFixturePath,
+  resolveTestMode,
+  slugifyTestSegment,
+  type EngineLikeTarget,
+  type ExpectLike,
+  type ExpectMatcherFn,
+  type ExpectMatcherResult,
+  type MockReplayCustomMatchers,
+  type RequestAssertionFilter,
+  type RequestAssertionMatcher,
+  type RequestCountAssertionOptions,
+  type ResolveTestFixturePathOptions,
+  type ResolveTestModeOptions,
+  type TestHarnessSummary
+} from "./testing/index.js";
+
+export {
+  createVitestFixture,
+  createVitestHarness,
+  setupMockReplay,
+  withMockReplay,
+  type SetupMockReplayOptions,
+  type VitestFixtureFn,
+  type VitestHarnessController,
+  type VitestHarnessOptions,
+  type VitestHooksLike,
+  type VitestSuiteHarness,
+  type VitestTaskLike,
+  type VitestTeardownOptions,
+  type VitestTestContextLike
+} from "./vitest/index.js";
+
+export {
+  attachPlaywrightHarness,
+  createPlaywrightFixture,
+  createPlaywrightInitScript,
+  type PlaywrightAPIResponseLike,
+  type PlaywrightFixtureFn,
+  type PlaywrightFixtureOptions,
+  type PlaywrightFulfillOptions,
+  type PlaywrightHarnessController,
+  type PlaywrightHarnessOptions,
+  type PlaywrightRequestLike,
+  type PlaywrightRouteLike,
+  type PlaywrightRouteUrlPattern,
+  type PlaywrightTargetLike,
+  type PlaywrightTestInfoLike,
+  type PlaywrightWebSocketRouteLike,
+  type PlaywrightWebSocketServerLike
+} from "./playwright/index.js";

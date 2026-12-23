@@ -11,6 +11,7 @@ import type { RealtimeFilterOptions } from "../core/realtime/manager.js";
 import type { ReplaySessionOptions } from "../core/session.js";
 import { FixtureStore, resolveFixtureFilePath } from "../core/store.js";
 import type {
+  AssertStrictOptions,
   CustomProtocolMatcher,
   DetectedProtocolMatch,
   EngineStats,
@@ -27,8 +28,15 @@ import type {
   ReplaySessionHandle,
   RequestInput,
   ServerHarnessOptions,
-  SessionHistoryEntry
+  SessionHistoryEntry,
+  StrictViolation,
+  UnusedFixturesOptions
 } from "../core/types.js";
+import { installNodeHttpHarness } from "./node-http.js";
+import {
+  createNodeFetchEventSourceClass,
+  createNodeReplayWebSocketClass
+} from "./node-realtime.js";
 
 export interface ServerHarnessController {
   readonly engine: MockReplayEngine;
@@ -67,20 +75,31 @@ export interface ServerHarnessController {
   resetRealtime(): void;
   setReplaySpeed(speed: number): void;
   getRealtimeStats(): RealtimeStats;
+  // v4.1.2 strict mode & persistence controls
+  isStrictMode(): boolean;
+  getStrictViolations(): StrictViolation[];
+  clearStrictViolations(): void;
+  getUnusedFixtures(opts?: UnusedFixturesOptions): FixtureEntry[];
+  assertStrict(opts?: AssertStrictOptions): void;
+  saveFixtures(): void;
 }
 
 /**
  * Installs a Node.js server-side harness backed by FixtureStore.
- * Supports REST, JSON-RPC 2.0, GraphQL, WebSocket, and SSE (when globals are present).
- * Ideal for Next.js App Router (`instrumentation.ts`), SSR, and Node integration tests.
+ * Supports REST (`fetch` and `node:http`/`node:https`), JSON-RPC 2.0, GraphQL,
+ * WebSocket, and SSE directly in Node.js without requiring a browser environment.
+ * Ideal for Next.js App Router (`instrumentation.ts`), SSR, and Node/CI test suites.
  */
 export function installServerHarness(options: ServerHarnessOptions = {}): ServerHarnessController {
   const {
     fixtureFile,
     fixturesDir,
     onRecord: userOnRecord,
+    interceptFetch = true,
+    interceptNodeHttp = false,
     interceptWebSocket,
     interceptSSE,
+    readOnly = false,
     ...engineOptions
   } = options;
 
@@ -118,7 +137,7 @@ export function installServerHarness(options: ServerHarnessOptions = {}): Server
       : {
           ...(engineOptions.realtime || {}),
           onRecord: async (session: RealtimeSessionRecord) => {
-            if (store) {
+            if (store && !readOnly) {
               store.saveRealtimeSession(session);
             }
             if (userRealtimeOnRecord) {
@@ -137,7 +156,7 @@ export function installServerHarness(options: ServerHarnessOptions = {}): Server
     realtimeSessions: initialRealtimeSessions,
     realtime: realtimeOption,
     onRecord: async (entry: FixtureEntry) => {
-      if (store) {
+      if (store && !readOnly) {
         store.save(entry);
       }
       if (userOnRecord) {
@@ -146,22 +165,43 @@ export function installServerHarness(options: ServerHarnessOptions = {}): Server
     }
   });
 
-  const cleanups: Array<() => void> = [installFetchHarness(engine)];
+  const cleanups: Array<() => void> = [];
+  const rawGlobalFetch = globalThis.fetch;
 
-  if (
-    (interceptWebSocket ?? false) &&
-    engine.realtimeConfig.websocket.enabled &&
-    typeof globalThis.WebSocket === "function"
-  ) {
-    cleanups.push(installWebSocketHarness(engine));
+  if (interceptFetch && typeof globalThis.fetch === "function") {
+    cleanups.push(installFetchHarness(engine));
   }
 
-  if (
-    (interceptSSE ?? false) &&
-    engine.realtimeConfig.sse.enabled &&
-    typeof globalThis.EventSource === "function"
-  ) {
-    cleanups.push(installSSEHarness(engine));
+  if (interceptNodeHttp) {
+    cleanups.push(installNodeHttpHarness(engine));
+  }
+
+  if ((interceptWebSocket ?? false) && engine.realtimeConfig.websocket.enabled) {
+    const hadGlobalWS = typeof globalThis.WebSocket === "function";
+    if (!hadGlobalWS) {
+      globalThis.WebSocket = createNodeReplayWebSocketClass();
+    }
+    const uninstallWs = installWebSocketHarness(engine);
+    cleanups.push(() => {
+      uninstallWs();
+      if (!hadGlobalWS) {
+        Reflect.deleteProperty(globalThis, "WebSocket");
+      }
+    });
+  }
+
+  if ((interceptSSE ?? false) && engine.realtimeConfig.sse.enabled) {
+    const hadGlobalES = typeof globalThis.EventSource === "function";
+    if (!hadGlobalES) {
+      globalThis.EventSource = createNodeFetchEventSourceClass(rawGlobalFetch);
+    }
+    const uninstallSse = installSSEHarness(engine);
+    cleanups.push(() => {
+      uninstallSse();
+      if (!hadGlobalES) {
+        Reflect.deleteProperty(globalThis, "EventSource");
+      }
+    });
   }
 
   let uninstalled = false;
@@ -173,8 +213,8 @@ export function installServerHarness(options: ServerHarnessOptions = {}): Server
       if (uninstalled) return;
       uninstalled = true;
       engine.stopAllRealtime();
-      for (const fn of cleanups) {
-        fn();
+      for (let i = cleanups.length - 1; i >= 0; i--) {
+        cleanups[i]();
       }
     },
     reloadFixtures(): FixtureEntry[] {
@@ -185,6 +225,15 @@ export function installServerHarness(options: ServerHarnessOptions = {}): Server
       engine.clearRealtimeSessions();
       engine.loadRealtimeSessions(store.realtimeSessions);
       return entries;
+    },
+    saveFixtures(): void {
+      if (!store || readOnly) return;
+      for (const entry of engine.getFixtures()) {
+        store.save(entry);
+      }
+      for (const session of engine.getRealtimeSessions()) {
+        store.saveRealtimeSession(session);
+      }
     },
     getMode: () => engine.getMode(),
     setMode: (m) => engine.setMode(m),
@@ -217,6 +266,21 @@ export function installServerHarness(options: ServerHarnessOptions = {}): Server
     stopAllRealtime: () => engine.stopAllRealtime(),
     resetRealtime: () => engine.resetRealtime(),
     setReplaySpeed: (speed) => engine.setReplaySpeed(speed),
-    getRealtimeStats: () => engine.getRealtimeStats()
+    getRealtimeStats: () => engine.getRealtimeStats(),
+    // v4.1.2 strict mode controls
+    isStrictMode: () => engine.isStrictMode(),
+    getStrictViolations: () => engine.getStrictViolations(),
+    clearStrictViolations: () => engine.clearStrictViolations(),
+    getUnusedFixtures: (opts) => engine.getUnusedFixtures(opts),
+    assertStrict: (opts) => engine.assertStrict(opts)
   };
 }
+
+export { installNodeHttpHarness, parseNodeHttpArgs } from "./node-http.js";
+export {
+  createNodeFetchEventSourceClass,
+  createNodeReplayWebSocketClass,
+  replayRealtimeInNode,
+  type NodeRealtimeReplayOptions,
+  type NodeRealtimeReplayResult
+} from "./node-realtime.js";
