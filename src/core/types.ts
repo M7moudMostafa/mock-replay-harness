@@ -844,6 +844,8 @@ export interface MockReplayEngineOptions {
   stateful?: StatefulOptions;
   sanitization?: SanitizationOptions;
   strict?: boolean | StrictModeOptions;
+  chaos?: boolean | ChaosOptions;
+  devtools?: boolean | DevToolsOptions;
   silent?: boolean;
   verbose?: boolean;
   // Backward-compatible v1.x top-level shortcuts
@@ -883,6 +885,8 @@ export interface NormalizedEngineConfig {
   stateful: NormalizedStatefulConfig;
   sanitization: NormalizedSanitizationConfig;
   strict: NormalizedStrictConfig;
+  chaos: NormalizedChaosConfig;
+  devtools: NormalizedDevToolsConfig;
 }
 
 // ---------------------------------------------------------------------------
@@ -965,6 +969,250 @@ export interface UnusedFixturesOptions {
 export interface AssertStrictOptions {
   failOnUnusedFixtures?: boolean;
   scenario?: string | null;
+}
+
+// ---------------------------------------------------------------------------
+// Chaos Engineering & Network Simulation Types (v4.2.0)
+// ---------------------------------------------------------------------------
+
+export type NetworkProfileName = "online" | "fast-4g" | "regular-4g" | "3g" | "slow-3g" | "offline";
+
+export interface NetworkProfileConfig {
+  name?: string;
+  offline?: boolean;
+  requestLatencyMs?: number;
+  responseLatencyMs?: number;
+  latencyMs?: number;
+  jitterMs?: number;
+  timeoutMs?: number | null;
+  bandwidthBytesPerSec?: number | null;
+  intermittentDropProbability?: number;
+}
+
+export interface NormalizedNetworkProfile {
+  name: string;
+  offline: boolean;
+  requestLatencyMs: number;
+  responseLatencyMs: number;
+  jitterMs: number;
+  timeoutMs: number | null;
+  bandwidthBytesPerSec: number | null;
+  intermittentDropProbability: number;
+}
+
+export type NetworkFailureType =
+  | "disconnect"
+  | "connection-reset"
+  | "abort"
+  | "timeout"
+  | "intermittent"
+  | "dns-failure"
+  | "random-network";
+
+export type MalformedResponseType =
+  | "invalid-json"
+  | "empty"
+  | "truncated"
+  | "missing-fields"
+  | "wrong-types"
+  | "unexpected-structure"
+  | "invalid-headers"
+  | "unexpected-content-type";
+
+export type ChaosFaultType =
+  "network-failure" | "http-error" | "malformed-response" | "latency" | "network-profile";
+
+export interface ChaosHttpErrorConfig {
+  status: number;
+  statusText?: string;
+  headers?: Record<string, string>;
+  body?: unknown;
+  consecutiveFailures?: number;
+  recoveryAfter?: number;
+}
+
+export interface ChaosMalformedConfig {
+  type: MalformedResponseType;
+  fields?: string[];
+  truncateRatio?: number;
+  truncateBytes?: number;
+  contentType?: string;
+  headers?: Record<string, string>;
+  payload?: unknown;
+  rawBody?: string;
+}
+
+export interface ChaosLatencyConfig {
+  requestLatencyMs?: number;
+  responseLatencyMs?: number;
+  latencyMs?: number;
+  jitterMs?: number;
+  timeoutMs?: number | null;
+  bandwidthBytesPerSec?: number | null;
+}
+
+export interface ChaosScenarioInput {
+  id?: string;
+  name: string;
+  description?: string;
+  enabled?: boolean;
+  url?: UrlPattern | UrlPattern[];
+  methods?: string[];
+  protocols?: Array<ProtocolName | RealtimeKind>;
+  type: ChaosFaultType;
+  probability?: number;
+  priority?: number;
+  durationMs?: number | null;
+  maxExecutions?: number | null;
+  networkFailure?: NetworkFailureType;
+  httpError?: ChaosHttpErrorConfig;
+  malformed?: ChaosMalformedConfig;
+  latency?: ChaosLatencyConfig;
+  networkProfile?: NetworkProfileName | NetworkProfileConfig;
+}
+
+export interface ChaosScenario {
+  id: string;
+  name: string;
+  description: string;
+  enabled: boolean;
+  url?: UrlPattern[];
+  methods?: string[];
+  protocols?: Array<ProtocolName | RealtimeKind>;
+  type: ChaosFaultType;
+  probability: number;
+  priority: number;
+  durationMs: number | null;
+  maxExecutions: number | null;
+  networkFailure?: NetworkFailureType;
+  httpError?: ChaosHttpErrorConfig;
+  malformed?: ChaosMalformedConfig;
+  latency?: ChaosLatencyConfig;
+  networkProfile?: NormalizedNetworkProfile;
+  activatedAt?: number | null;
+  executions: number;
+}
+
+export interface ChaosEvent {
+  id: string;
+  timestamp: string;
+  kind: ChaosFaultType;
+  scenarioId?: string;
+  scenarioName?: string;
+  protocol: ProtocolName | RealtimeKind;
+  method?: string;
+  url: string;
+  detail: string;
+  delayMs?: number;
+  status?: number;
+  failureType?: NetworkFailureType;
+  malformedType?: MalformedResponseType;
+}
+
+export interface ChaosStats {
+  enabled: boolean;
+  seed: number | string | null;
+  networkProfile: string;
+  totalEvaluated: number;
+  totalInjected: number;
+  networkFailures: number;
+  httpErrors: number;
+  malformedResponses: number;
+  latencyInjections: number;
+  activeScenarios: number;
+}
+
+export interface ChaosOptions {
+  enabled?: boolean;
+  seed?: number | string | null;
+  networkProfile?: NetworkProfileName | NetworkProfileConfig;
+  scenarios?: ChaosScenarioInput[];
+  onChaosEvent?: (event: ChaosEvent) => void;
+}
+
+export interface NormalizedChaosConfig {
+  enabled: boolean;
+  seed: number | string | null;
+  networkProfile: NormalizedNetworkProfile;
+  scenarios: ChaosScenarioInput[];
+  onChaosEvent?: (event: ChaosEvent) => void;
+}
+
+// ---------------------------------------------------------------------------
+// DevTools, Live Overrides, Diff Comparator & Activity Types (v4.2.0)
+// ---------------------------------------------------------------------------
+
+export interface DevToolsOptions {
+  enabled?: boolean;
+  maxActivityEntries?: number;
+  allowPersistentSaves?: boolean;
+  authToken?: string;
+}
+
+export interface NormalizedDevToolsConfig {
+  enabled: boolean;
+  maxActivityEntries: number;
+  allowPersistentSaves: boolean;
+  authToken?: string;
+}
+
+export type ActivityEventKind =
+  | "replay"
+  | "record"
+  | "miss"
+  | "passthrough"
+  | "chaos"
+  | "strict-violation"
+  | "override"
+  | "realtime"
+  | "system";
+
+export interface ActivityEvent {
+  id: string;
+  timestamp: string;
+  kind: ActivityEventKind;
+  protocol: ProtocolName | RealtimeKind;
+  method?: string;
+  url: string;
+  status?: number | null;
+  durationMs?: number;
+  signature?: string;
+  scenario?: string;
+  chaosScenario?: string;
+  faultType?: string;
+  overridden?: boolean;
+  error?: string;
+  request?: RecordedRequest;
+  response?: RecordedResponse;
+}
+
+export interface LiveResponseOverride {
+  key: string;
+  signature: string;
+  status?: number;
+  statusText?: string;
+  headers?: Record<string, string>;
+  body?: unknown;
+  contentType?: string;
+  updatedAt: string;
+}
+
+export interface DiffEntry {
+  path: string;
+  kind: "added" | "removed" | "changed";
+  before?: unknown;
+  after?: unknown;
+}
+
+export interface DiffReport {
+  equal: boolean;
+  summary: {
+    added: number;
+    removed: number;
+    changed: number;
+    total: number;
+  };
+  entries: DiffEntry[];
 }
 
 // ---------------------------------------------------------------------------
@@ -1141,6 +1389,16 @@ export interface SequenceExhaustedErrorDetails extends MissErrorDetails {
 export interface FixtureErrorDetails {
   filePath?: string;
   cause?: unknown;
+}
+
+export interface ChaosErrorDetails {
+  faultType: ChaosFaultType | NetworkFailureType;
+  failureCode?: string;
+  scenarioName?: string;
+  url: string;
+  method?: string;
+  protocol?: ProtocolName | RealtimeKind;
+  status?: number;
 }
 
 function formatDiagnosticsHint(diagnostics?: MissDiagnostics | null): string {
@@ -1342,5 +1600,32 @@ export class MockReplayFixtureError extends Error {
     if (details.cause !== undefined) {
       this.cause = details.cause;
     }
+  }
+}
+
+export class MockReplayChaosError extends Error {
+  readonly code = "MOCK_REPLAY_CHAOS_ERROR";
+  readonly faultType: ChaosFaultType | NetworkFailureType;
+  readonly failureCode?: string;
+  readonly scenarioName?: string;
+  readonly url: string;
+  readonly method?: string;
+  readonly protocol?: ProtocolName | RealtimeKind;
+  readonly status?: number;
+
+  constructor(message: string, details: ChaosErrorDetails) {
+    const scenarioTag = details.scenarioName ? ` [scenario: ${details.scenarioName}]` : "";
+    super(
+      `[Mock & Replay Harness] Chaos injection (${details.faultType})${scenarioTag}: ${message}`
+    );
+    Object.setPrototypeOf(this, new.target.prototype);
+    this.name = "MockReplayChaosError";
+    this.faultType = details.faultType;
+    this.url = details.url;
+    if (details.failureCode !== undefined) this.failureCode = details.failureCode;
+    if (details.scenarioName !== undefined) this.scenarioName = details.scenarioName;
+    if (details.method !== undefined) this.method = details.method;
+    if (details.protocol !== undefined) this.protocol = details.protocol;
+    if (details.status !== undefined) this.status = details.status;
   }
 }

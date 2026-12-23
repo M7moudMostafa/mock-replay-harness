@@ -109,12 +109,35 @@ export function installSSEHarness(
       this._url = urlStr;
       this._withCredentials = Boolean(eventSourceInitDict.withCredentials);
 
+      const rtChaos = engine.evaluateRealtimeChaos("sse", urlStr);
+      if (rtChaos.applied && rtChaos.networkError) {
+        this._deliverMiss();
+        return this;
+      }
+
       const mode = engine.getMode();
       if (mode === "replay" || mode === "strict" || mode === "auto") {
         const match = engine.realtime.findMatch("sse", urlStr);
 
         if (match.session) {
-          this._startReplay(match.session);
+          const effectiveSession = rtChaos.malformed
+            ? {
+                ...match.session,
+                events: engine.chaos.applyRealtimeMalformedEvents(
+                  match.session.events,
+                  rtChaos.malformed
+                )
+              }
+            : match.session;
+          if (rtChaos.delayMs > 0) {
+            trackTimer(() => {
+              if (!this._closed) {
+                this._startReplay(effectiveSession);
+              }
+            }, rtChaos.delayMs);
+          } else {
+            this._startReplay(effectiveSession);
+          }
           return this;
         }
 

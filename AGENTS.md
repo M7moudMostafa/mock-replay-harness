@@ -10,14 +10,14 @@ This document provides repository-specific engineering rules, architectural boun
 
 - **HTTP Protocols**: REST (`fetch` and `XMLHttpRequest`), JSON-RPC 2.0 (single, notifications, errors, batches), and GraphQL (queries, mutations, anonymous ops, batches, GET, `application/graphql`, persisted queries), plus custom protocol matchers.
 - **Real-Time Streams**: `WebSocket` (text and base64-encoded binary frames, optional `syncOutgoing`) and Server-Sent Events (`EventSource` named/unnamed events, `lastEventId`, reconnect sequences) via a deterministic `RealtimeScheduler`.
-- **Integrations**: Browser harness (`mock-replay-harness/browser`), Vitest testing integration (`mock-replay-harness/vitest`), Playwright E2E integration (`mock-replay-harness/playwright`), Vite dev-server plugin (`mock-replay-harness/vite`), Node.js / Next.js SSR server harness (`mock-replay-harness/server`), standalone core engine (`mock-replay-harness/core`), and the `mock-replay-harness` CLI.
+- **Integrations**: Browser harness (`mock-replay-harness/browser`), Standalone DevTools Studio (`mock-replay-harness/devtools`), Manifest V3 Chrome Extension (`extensions/chrome/` -> `dist/chrome-extension/`), Vitest testing integration (`mock-replay-harness/vitest`), Playwright E2E integration (`mock-replay-harness/playwright`), Vite dev-server plugin (`mock-replay-harness/vite`), Node.js / Next.js SSR server harness (`mock-replay-harness/server`), standalone core engine (`mock-replay-harness/core`), and the `mock-replay-harness` CLI.
 
 ### Non-Negotiable Architectural Invariants
 
 1. **Zero Runtime Dependencies**: `package.json` must have zero entries in `"dependencies"`. Every library capability must use standard ECMAScript, Web APIs, or (for Node-only entry points) `node:*` built-ins. Verified by `scripts/verify-package.mjs`.
-2. **Strict Browser-Safe Boundary**: Every module under `src/` **except** `src/cli.ts`, `src/core/store.ts`, `src/server/index.ts`, `src/server/node-http.ts`, `src/server/node-realtime.ts`, `src/testing/isolation.ts`, `src/testing/index.ts`, `src/vitest/index.ts`, `src/playwright/index.ts`, `src/vite/index.ts`, `src/index.ts`, and `src/core/index.ts` must remain 100% browser-safe and must **never** import `node:*` built-in modules. Enforced by ESLint (`no-restricted-imports`) and verified by bundling `dist/esm/browser/index.js` with `esbuild --platform=browser`.
+2. **Strict Browser-Safe Boundary**: Every module under `src/` **except** `src/cli.ts`, `src/core/store.ts`, `src/devtools/server.ts`, `src/devtools/index.ts`, `src/server/index.ts`, `src/server/node-http.ts`, `src/server/node-realtime.ts`, `src/testing/isolation.ts`, `src/testing/index.ts`, `src/vitest/index.ts`, `src/playwright/index.ts`, `src/vite/index.ts`, `src/index.ts`, and `src/core/index.ts` must remain 100% browser-safe and must **never** import `node:*` built-in modules. Enforced by ESLint (`no-restricted-imports`) and verified by bundling `dist/esm/browser/index.js` with `esbuild --platform=browser`.
 3. **100% Test Coverage Without Exceptions**: `vitest.config.ts` enforces **100% Statements, 100% Branches, 100% Functions, and 100% Lines** across all files in `src/**/*.ts`. Coverage-ignore pragmas (`v8 ignore`, `c8 ignore`, `istanbul ignore`) are forbidden by ESLint.
-4. **Dual ESM & CommonJS Parity**: All 7 public entry points (`.`, `./core`, `./browser`, `./server`, `./vite`, `./vitest`, `./playwright`) plus the CLI must emit matching ESM (`dist/esm/`) and CommonJS (`dist/cjs/`) builds with `.d.ts`, `.d.ts.map`, and `.js.map` files. Exported keys in ESM and CJS must remain identical (`tests/package-exports.test.ts`).
+4. **Dual ESM & CommonJS Parity**: All 8 public entry points (`.`, `./core`, `./browser`, `./server`, `./vite`, `./vitest`, `./playwright`, `./devtools`) plus the CLI must emit matching ESM (`dist/esm/`) and CommonJS (`dist/cjs/`) builds with `.d.ts`, `.d.ts.map`, and `.js.map` files. Exported keys in ESM and CJS must remain identical (`tests/package-exports.test.ts`).
 5. **No Global Mutable State Leaks**: Every interceptor (`installFetchHarness`, `installXHRHarness`, `installWebSocketHarness`, `installSSEHarness`, `installHarness`, `installServerHarness`) must cleanly restore native globals and cancel all active timers upon `uninstall()`.
 
 ---
@@ -35,24 +35,33 @@ This document provides repository-specific engineering rules, architectural boun
 │       └── publish-github-package.yml # Automated GitHub Packages publishing
 ├── .husky/                    # Git hooks (pre-commit, commit-msg, pre-push)
 ├── demo/                      # Standalone interactive Vite + Node demo app
+├── docs/                      # Dedicated guides (Chaos Engine, DevTools Studio, Chrome Extension, Security)
 ├── examples/                  # Automated, test-verified usage examples & CI templates
+│   ├── chaos-engineering/
 │   ├── ci-cd/
 │   ├── custom-matchers/
+│   ├── devtools-studio/
 │   ├── multi-protocol-and-realtime/
 │   ├── nextjs-app-router/
 │   ├── playwright-e2e/
+│   ├── react-app/
 │   └── vitest-testing/
+├── extensions/
+│   └── chrome/                # Manifest V3 Chrome Extension (copied to dist/chrome-extension/ on build)
 ├── scripts/
-│   ├── build.mjs              # Dual ESM (tsc) + CJS (esbuild) build pipeline
+│   ├── build.mjs              # Dual ESM (tsc) + CJS (esbuild) + Chrome Extension build pipeline
 │   ├── test-vite-compat.mjs   # Standalone Vite 4/5/6 compatibility smoke test
-│   └── verify-package.mjs     # Exports, browser bundle, CLI, and tarball validator
+│   └── verify-package.mjs     # Exports, browser bundle, Chrome Extension, CLI, and tarball validator
 ├── src/
 │   ├── index.ts               # Main package barrel
-│   ├── cli.ts                 # Node CLI (`init`, `inspect`, `stats`, `validate`, `clear`, `seed`, `import-openapi`)
-│   ├── browser/               # Browser-safe interceptors (fetch, xhr, websocket, sse, events)
+│   ├── cli.ts                 # Node CLI (`init`, `inspect`, `stats`, `validate`, `clear`, `seed`, `import-openapi`, `studio`)
+│   ├── browser/               # Browser-safe interceptors (fetch, xhr, websocket, sse, events, devtools bridge)
 │   ├── core/                  # Core engine, config, matcher, normalize, sanitizer, scrubber, seeder, session, shared, store, strict, logger, types
+│   │   ├── chaos/             # SeededRandom, network profiles, malformed mutations, ChaosEngine
+│   │   ├── devtools/          # Diff comparator, LiveOverrideStore, ActivityMonitor, v1 protocol controller
 │   │   ├── protocols/         # REST, JSON-RPC 2.0, GraphQL matchers + protocol registry
 │   │   └── realtime/          # Binary codec, RealtimeScheduler, RealtimeSessionManager, SSE parser
+│   ├── devtools/              # Standalone DevTools Studio HTTP+SSE server & strict-CSP UI renderer
 │   ├── playwright/            # Playwright E2E integration (`attachPlaywrightHarness`, `createPlaywrightFixture`)
 │   ├── server/                # Node.js / Next.js SSR harness, `node:http`/`node:https` & pure-Node real-time
 │   ├── testing/               # Reusable assertions, Vitest matchers, CI detection & parallel isolation

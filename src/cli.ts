@@ -4,9 +4,11 @@ import path from "node:path";
 import readline from "node:readline/promises";
 import { fileURLToPath } from "node:url";
 import { VALID_MODES } from "./core/config.js";
+import { MockReplayEngine } from "./core/engine.js";
 import { createSeedFixture, generateFixturesFromOpenApi } from "./core/seeder.js";
-import { FixtureStore } from "./core/store.js";
+import { FixtureStore, resolveFixtureFilePath } from "./core/store.js";
 import type { MockReplayMode, OpenApiSpec } from "./core/types.js";
+import { startDevToolsStudio, type DevToolsStudioHandle } from "./devtools/server.js";
 
 const DEFAULT_FIXTURE_FILE = "fixtures/mock-replay-session.json";
 
@@ -41,6 +43,7 @@ export interface CliRuntimeIO {
   log?: (message: string) => void;
   error?: (message: string) => void;
   createPrompt?: () => CliPromptAdapter;
+  onStudioReady?: (handle: DevToolsStudioHandle) => void | Promise<void>;
 }
 
 export function readPackageVersion(baseDir = path.dirname(fileURLToPath(import.meta.url))): string {
@@ -76,6 +79,7 @@ Commands:
   clear [file]                    Remove all recorded fixtures and sessions from a fixture file
   seed <METHOD> <URL> [options]   Seed a fixture from a sample JSON file or inline JSON
   import-openapi <spec> [options] Generate seeded fixtures from an OpenAPI/Swagger JSON file
+  studio [options]                Launch standalone DevTools Studio server (HTTP + SSE)
   --version, -v                   Show version information
   --help, -h                      Show this help message
 
@@ -98,6 +102,15 @@ OpenAPI import options:
   --file, -f <fixture-file>       Target fixture file (default: ${DEFAULT_FIXTURE_FILE})
   --scenario <name>               Override scenario name for all imported fixtures
   --no-errors                     Skip 4xx/5xx error responses
+
+Studio options:
+  --file, -f <fixture-file>       Fixture file to load (default: ${DEFAULT_FIXTURE_FILE})
+  --fixtures-dir <dir>            Optional fixtures directory
+  --port <port>                   Local port to listen on (default: 4310)
+  --host <host>                   Bind host (default: 127.0.0.1)
+  --mode <mode>                   Engine mode (default: replay)
+  --token <token>                 Explicit DevTools auth token (default: auto-generated)
+  --allow-save                    Allow Studio to permanently save overrides to recordings
 
 Default fixture file: ${DEFAULT_FIXTURE_FILE}
 `.trim();
@@ -124,7 +137,7 @@ export function parseJsonOrFile(value: string | boolean | undefined, cwd = proce
 export function parseFlags(args: readonly string[]): ParsedCliFlags {
   const positional: string[] = [];
   const flags: Record<string, string | boolean> = {};
-  const booleanFlags = new Set(["append", "no-errors", "yes", "force"]);
+  const booleanFlags = new Set(["append", "no-errors", "yes", "force", "allow-save"]);
   const shortMap: Record<string, string> = { f: "file", b: "body", s: "status", y: "yes" };
 
   for (let i = 0; i < args.length; i++) {
@@ -245,7 +258,10 @@ async function askConfirm(rl: CliPromptAdapter, question: string): Promise<boole
   return answer === "y" || answer === "yes";
 }
 
-async function runInit(args: readonly string[], io: Required<CliRuntimeIO>): Promise<number> {
+async function runInit(
+  args: readonly string[],
+  io: Required<Omit<CliRuntimeIO, "onStudioReady">>
+): Promise<number> {
   const { flags } = parseFlags(args);
   const projectDir = path.resolve(io.cwd, typeof flags.dir === "string" ? flags.dir : ".");
   const nonInteractive = Boolean(flags.yes || !io.isTTY);
@@ -395,14 +411,15 @@ export async function runCli(
   argv: readonly string[] = process.argv.slice(2),
   runtimeIO: CliRuntimeIO = {}
 ): Promise<number> {
-  const io: Required<CliRuntimeIO> = {
+  const io: Required<Omit<CliRuntimeIO, "onStudioReady">> & Pick<CliRuntimeIO, "onStudioReady"> = {
     cwd: runtimeIO.cwd ?? process.cwd(),
     isTTY: runtimeIO.isTTY ?? Boolean(process.stdin.isTTY),
     log: runtimeIO.log ?? ((msg: string) => console.log(msg)),
     error: runtimeIO.error ?? ((msg: string) => console.error(msg)),
     createPrompt:
       runtimeIO.createPrompt ??
-      (() => readline.createInterface({ input: process.stdin, output: process.stdout }))
+      (() => readline.createInterface({ input: process.stdin, output: process.stdout })),
+    onStudioReady: runtimeIO.onStudioReady
   };
 
   try {
@@ -420,6 +437,80 @@ export async function runCli(
 
     if (command === "init") {
       return await runInit(argv.slice(1), io);
+    }
+
+    if (command === "studio") {
+      const { flags } = parseFlags(argv.slice(1));
+      const host = typeof flags.host === "string" ? flags.host : "127.0.0.1";
+      const port = typeof flags.port === "string" ? Number(flags.port) : 4310;
+      if (!Number.isInteger(port) || port < 0 || port > 65535) {
+        io.error(`[Mock & Replay Harness] Invalid port "${String(flags.port)}".`);
+        return 1;
+      }
+
+      const mode = (typeof flags.mode === "string" ? flags.mode : "replay") as MockReplayMode;
+      if (!VALID_MODES.includes(mode)) {
+        io.error(
+          `[Mock & Replay Harness] Invalid mode "${mode}". Valid modes: ${VALID_MODES.join(", ")}.`
+        );
+        return 1;
+      }
+
+      const fixturesDir =
+        typeof flags["fixtures-dir"] === "string" ? flags["fixtures-dir"] : undefined;
+      const fixtureFile = typeof flags.file === "string" ? flags.file : undefined;
+      const resolvedFile = resolveFixtureFilePath({ fixtureFile, fixturesDir }, io.cwd);
+      const store = new FixtureStore(resolvedFile, {
+        fixturesDir: fixturesDir ? path.resolve(io.cwd, fixturesDir) : undefined
+      });
+
+      const engine = new MockReplayEngine({
+        mode,
+        fixtures: store.entries,
+        realtimeSessions: store.realtimeSessions
+      });
+
+      const handle = await startDevToolsStudio({
+        engine,
+        store,
+        host,
+        port,
+        authToken: typeof flags.token === "string" ? flags.token : undefined,
+        allowPersistentSaves: Boolean(flags["allow-save"]),
+        appInfo: {
+          name: `CLI Studio (${path.basename(resolvedFile)})`,
+          url: resolvedFile,
+          runtime: "node"
+        }
+      });
+
+      io.log(`\nMock & Replay Harness v${VERSION} — DevTools Studio`);
+      io.log(`  Studio URL:   ${handle.authorizedUrl}`);
+      io.log(
+        `  Fixtures:     ${resolvedFile} (${store.count()} HTTP, ${store.countRealtime()} real-time)`
+      );
+      io.log(`  Mode:         ${mode}`);
+      io.log(
+        `  Save to disk: ${flags["allow-save"] ? "enabled" : "disabled (live overrides only)"}`
+      );
+      io.log("  Press Ctrl+C to stop.\n");
+
+      if (io.onStudioReady) {
+        await io.onStudioReady(handle);
+        await handle.close();
+        return 0;
+      }
+
+      await new Promise<void>((resolve) => {
+        const shutdown = () => {
+          process.off("SIGINT", shutdown);
+          process.off("SIGTERM", shutdown);
+          void handle.close().finally(resolve);
+        };
+        process.once("SIGINT", shutdown);
+        process.once("SIGTERM", shutdown);
+      });
+      return 0;
     }
 
     if (command === "seed") {

@@ -3,6 +3,8 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { normalizeConfig, resolveMode } from "../core/config.js";
+import { createDevToolsController } from "../core/devtools/protocol.js";
+import { MockReplayEngine } from "../core/engine.js";
 import { createLogger, formatRequestLabel } from "../core/logger.js";
 import { createSanitizer } from "../core/sanitizer.js";
 import { isPlainObject } from "../core/shared.js";
@@ -14,6 +16,11 @@ import type {
   RealtimeSessionRecord,
   VitePluginOptions
 } from "../core/types.js";
+import {
+  renderDevToolsStudioCss,
+  renderDevToolsStudioHtml,
+  renderDevToolsStudioScript
+} from "../devtools/ui.js";
 
 const VIRTUAL_CLIENT_ID = "virtual:mock-replay-harness/client";
 const RESOLVED_VIRTUAL_CLIENT_ID = "\0virtual:mock-replay-harness/client";
@@ -246,6 +253,8 @@ function createVitePlugin(
     },
     stateful: normalized.stateful,
     sanitization: normalized.sanitization,
+    chaos: normalized.chaos,
+    devtools: normalized.devtools,
     interceptFetch,
     interceptXHR,
     interceptWebSocket,
@@ -593,10 +602,132 @@ if (!window.__MOCK_REPLAY_HARNESS__) {
             },
             sequencing: normalized.sequencing.enabled,
             stateful: normalized.stateful.enabled,
-            sanitization: normalized.sanitization.enabled
+            sanitization: normalized.sanitization.enabled,
+            chaos: normalized.chaos.enabled,
+            devtools: normalized.devtools.enabled
           })
         );
       });
+
+      if (normalized.devtools.enabled) {
+        const dtBase = `${endpoint}/devtools`;
+        const dtEngine = new MockReplayEngine({
+          mode: normalized.mode,
+          fixtures: activeStore.entries,
+          realtimeSessions: activeStore.realtimeSessions,
+          chaos: normalized.chaos,
+          devtools: normalized.devtools
+        });
+        const dtController = createDevToolsController(dtEngine, {
+          store: activeStore,
+          allowPersistentSaves: normalized.devtools.allowPersistentSaves,
+          authToken: normalized.devtools.authToken,
+          appInfo: {
+            name: "Vite Dev Server (Mock & Replay Harness)",
+            url: dtBase,
+            runtime: "node"
+          }
+        });
+
+        const dtHtml = renderDevToolsStudioHtml({
+          title: "Mock & Replay Harness — Vite DevTools Studio",
+          rpcEndpoint: `${dtBase}/rpc`,
+          eventsEndpoint: `${dtBase}/events`,
+          cssHref: `${dtBase}/studio.css`,
+          scriptSrc: `${dtBase}/studio.js`
+        });
+        const dtCss = renderDevToolsStudioCss();
+        const dtJs = renderDevToolsStudioScript();
+
+        server.middlewares.use(`${dtBase}/studio.css`, (req, res, next) => {
+          if (req.method !== "GET") return next();
+          res.statusCode = 200;
+          res.setHeader("Content-Type", "text/css; charset=utf-8");
+          res.end(dtCss);
+        });
+
+        server.middlewares.use(`${dtBase}/studio.js`, (req, res, next) => {
+          if (req.method !== "GET") return next();
+          res.statusCode = 200;
+          res.setHeader("Content-Type", "application/javascript; charset=utf-8");
+          res.end(dtJs);
+        });
+
+        server.middlewares.use(`${dtBase}/rpc`, (req, res, next) => {
+          if (req.method !== "POST") return next();
+          readJsonBody(req)
+            .then((body) => {
+              const headerToken = req.headers["x-mrh-token"];
+              const msg =
+                typeof headerToken === "string" && headerToken.length > 0
+                  ? { ...body, token: headerToken }
+                  : body;
+              const reply = dtController.handleMessage(msg);
+              res.statusCode = reply.ok ? 200 : reply.error?.code === "UNAUTHORIZED" ? 401 : 400;
+              res.setHeader("Content-Type", "application/json; charset=utf-8");
+              res.end(JSON.stringify(reply));
+            })
+            .catch((err: unknown) => {
+              res.statusCode = 400;
+              res.setHeader("Content-Type", "application/json; charset=utf-8");
+              res.end(
+                JSON.stringify({
+                  ok: false,
+                  error: { code: "INVALID_JSON", message: (err as Error).message }
+                })
+              );
+            });
+        });
+
+        server.middlewares.use(`${dtBase}/events`, (req, res, next) => {
+          if (req.method !== "GET") return next();
+          if (normalized.devtools.authToken) {
+            const parsed = new URL(String(req.url), "http://127.0.0.1");
+            const provided =
+              (typeof req.headers["x-mrh-token"] === "string" ? req.headers["x-mrh-token"] : "") ||
+              parsed.searchParams.get("token") ||
+              "";
+            if (provided !== normalized.devtools.authToken) {
+              res.statusCode = 401;
+              res.setHeader("Content-Type", "application/json; charset=utf-8");
+              res.end(
+                JSON.stringify({
+                  ok: false,
+                  error: { code: "UNAUTHORIZED", message: "Invalid or missing DevTools token." }
+                })
+              );
+              return;
+            }
+          }
+          res.writeHead(200, {
+            "Content-Type": "text/event-stream; charset=utf-8",
+            "Cache-Control": "no-cache",
+            Connection: "keep-alive"
+          });
+          res.write(`event: status\ndata: ${JSON.stringify(dtController.getStatus())}\n\n`);
+          const unsub = dtController.subscribe((ev) => {
+            if (!res.writableEnded) {
+              res.write(`event: ${ev.event}\ndata: ${JSON.stringify(ev.payload)}\n\n`);
+            }
+          });
+          req.on("close", () => {
+            unsub();
+          });
+        });
+
+        server.middlewares.use(dtBase, (req, res, next) => {
+          if (req.method !== "GET" || (req.url && req.url !== "/" && !req.url.startsWith("/?"))) {
+            return next();
+          }
+          res.statusCode = 200;
+          res.setHeader("Content-Type", "text/html; charset=utf-8");
+          res.setHeader(
+            "Content-Security-Policy",
+            "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; object-src 'none'; frame-ancestors 'none'"
+          );
+          res.end(dtHtml);
+        });
+      }
     },
 
     transformIndexHtml(): ViteHtmlTagDescriptor[] {

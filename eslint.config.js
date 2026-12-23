@@ -6,6 +6,8 @@ import tseslint from "typescript-eslint";
 const NODE_ONLY_SRC_FILES = [
   "src/cli.ts",
   "src/core/store.ts",
+  "src/devtools/server.ts",
+  "src/devtools/index.ts",
   "src/server/index.ts",
   "src/server/node-http.ts",
   "src/server/node-realtime.ts",
@@ -280,6 +282,36 @@ export default [
       eqeqeq: ["error", "always", { null: "ignore" }],
       "no-var": "error",
       "prefer-const": "error"
+    }
+  },
+
+  // Manifest V3 Chrome Extension scripts (strict browser + Chrome API security rules)
+  {
+    files: ["extensions/chrome/**/*.js"],
+    languageOptions: {
+      ecmaVersion: 2022,
+      sourceType: "script",
+      globals: {
+        ...globals.browser,
+        chrome: "readonly"
+      }
+    },
+    rules: {
+      "no-unused-vars": [
+        "error",
+        {
+          argsIgnorePattern: "^_",
+          varsIgnorePattern: "^_",
+          caughtErrorsIgnorePattern: "^_"
+        }
+      ],
+      eqeqeq: ["error", "always", { null: "ignore" }],
+      "no-var": "error",
+      "prefer-const": "error",
+      "no-eval": "error",
+      "no-implied-eval": "error",
+      "no-new-func": "error",
+      "no-debugger": "error"
     }
   },
 

@@ -28,7 +28,8 @@ describe("Package Exports, Dual ESM/CJS Consumption, TypeScript Contracts & Back
       "server/index.js",
       "vite/index.js",
       "vitest/index.js",
-      "playwright/index.js"
+      "playwright/index.js",
+      "devtools/index.js"
     ];
 
     for (const subpath of subpaths) {
@@ -69,23 +70,34 @@ describe("Package Exports, Dual ESM/CJS Consumption, TypeScript Contracts & Back
     const distEsmVite = path.join(ROOT, "dist/esm/vite/index.js").replace(/\\/g, "/");
     const distEsmVitest = path.join(ROOT, "dist/esm/vitest/index.js").replace(/\\/g, "/");
     const distEsmPlaywright = path.join(ROOT, "dist/esm/playwright/index.js").replace(/\\/g, "/");
+    const distEsmDevTools = path.join(ROOT, "dist/esm/devtools/index.js").replace(/\\/g, "/");
 
     fs.writeFileSync(
       path.join(consumerDir, "consumer.ts"),
       `
 import {
   MockReplayEngine,
+  MockReplayChaosError,
   MockReplayStrictError,
+  ChaosEngine,
+  SeededRandom,
   FixtureStore,
   RealtimeScheduler,
+  compareResponses,
   isFixtureEntry,
   isFixtureFileSchema,
   isRealtimeSessionRecord,
+  type ChaosScenarioInput,
   type FixtureEntry,
   type MockReplayEngineOptions,
   type MatchResult
 } from "${distEsmIndex}";
-import { installHarness, type BrowserHarnessController } from "${distEsmBrowser}";
+import {
+  installHarness,
+  installDevToolsBridge,
+  type BrowserDevToolsBridgeHandle,
+  type BrowserHarnessController
+} from "${distEsmBrowser}";
 import {
   installServerHarness,
   installNodeHttpHarness,
@@ -107,13 +119,28 @@ import {
   createPlaywrightInitScript,
   type PlaywrightHarnessController
 } from "${distEsmPlaywright}";
+import {
+  startDevToolsStudio,
+  createDevToolsController,
+  renderDevToolsStudioHtml,
+  type DevToolsStudioHandle
+} from "${distEsmDevTools}";
+
+const chaosScenario: ChaosScenarioInput = {
+  name: "checkout-outage",
+  url: "/api/checkout",
+  type: "http-error",
+  httpError: { status: 503 }
+};
 
 const opts: MockReplayEngineOptions = {
   mode: "strict",
   strict: { failOnUnusedFixtures: true, blockPassthrough: true },
   matching: { ignoreUuids: true, matchHeaders: ["x-tenant"] },
   protocols: { jsonRpc: { ignoreId: true }, graphql: { matchQuery: "anonymous-only" } },
-  realtime: { timing: "instant", websocket: { syncOutgoing: true }, sse: true }
+  realtime: { timing: "instant", websocket: { syncOutgoing: true }, sse: true },
+  chaos: { enabled: false, seed: 42, networkProfile: "slow-3g", scenarios: [chaosScenario] },
+  devtools: { enabled: true, allowPersistentSaves: false }
 };
 
 const engine = new MockReplayEngine(opts);
@@ -122,7 +149,7 @@ const match: MatchResult<{ ok: boolean }> = engine.findMatch<{ ok: boolean }>({
   url: "/api/typed"
 });
 const has: boolean = engine.hasFixture({ method: "GET", url: "/api/typed" });
-const plugin: MockReplayVitePlugin = mockReplay({ mode: "auto", fixturesDir: "./fixtures" });
+const plugin: MockReplayVitePlugin = mockReplay({ mode: "auto", fixturesDir: "./fixtures", devtools: true });
 const sched = new RealtimeScheduler([], { timing: "instant" });
 const checkEntry = (x: unknown): FixtureEntry | null => (isFixtureEntry(x) ? x : null);
 
@@ -133,9 +160,14 @@ export {
   plugin,
   sched,
   checkEntry,
+  ChaosEngine,
+  SeededRandom,
+  MockReplayChaosError,
   MockReplayStrictError,
+  compareResponses,
   FixtureStore,
   installHarness,
+  installDevToolsBridge,
   installServerHarness,
   installNodeHttpHarness,
   replayRealtimeInNode,
@@ -147,9 +179,14 @@ export {
   attachPlaywrightHarness,
   createPlaywrightFixture,
   createPlaywrightInitScript,
+  startDevToolsStudio,
+  createDevToolsController,
+  renderDevToolsStudioHtml,
   isFixtureFileSchema,
   isRealtimeSessionRecord,
+  type BrowserDevToolsBridgeHandle,
   type BrowserHarnessController,
+  type DevToolsStudioHandle,
   type ServerHarnessController,
   type VitestHarnessController,
   type PlaywrightHarnessController

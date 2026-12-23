@@ -1,6 +1,17 @@
 # Migration Guide
 
-Mock & Replay Harness prioritizes backward compatibility across releases. Existing v1.x, v2.x, v3.x, and v4.x fixture files (`schemaVersion: 1`) and public APIs continue to work seamlessly in **v4.1.2**.
+Mock & Replay Harness prioritizes backward compatibility across releases. Existing v1.x, v2.x, v3.x, and v4.x fixture files (`schemaVersion: 1`) and public APIs continue to work seamlessly in **v4.2.0**.
+
+---
+
+## Upgrading from v4.1.2 → v4.2.0
+
+No breaking changes — drop-in minor release introducing the **Chaos Engineering Engine**, **Standalone DevTools Studio**, and **Manifest V3 Chrome Extension**:
+
+- **Chaos Engine (Opt-In, Disabled by Default)**: Pass `chaos: { enabled: true, seed, networkProfile, scenarios }` to `MockReplayEngine`, `installHarness`, `installServerHarness`, `createVitestHarness`, or `attachPlaywrightHarness`, or enable dynamically via `harness.enableChaos()`, `harness.setNetworkProfile("slow-3g")`, and `harness.addChaosScenario(...)`. Existing behavior is 100% unchanged when `chaos.enabled` is `false` (default).
+- **Standalone DevTools Studio (`mock-replay-harness/devtools`)**: New subpath export providing `startDevToolsStudio()`, `createDevToolsController()`, `compareResponses()`, `compareRequests()`, `LiveOverrideStore`, and `ActivityMonitor`. Also available via `npx mock-replay-harness studio` or Vite `mockReplay({ devtools: true })`.
+- **Browser DevTools Bridge & Chrome Extension**: Opt in with `installHarness({ devtools: true })` or `installDevToolsBridge(engine)` and load the unpacked Manifest V3 extension from `dist/chrome-extension/` (or `extensions/chrome/`).
+- **New Error Class**: Added `MockReplayChaosError` (`code: "MOCK_REPLAY_CHAOS_ERROR"`) for injected network failures and simulated timeouts.
 
 ---
 

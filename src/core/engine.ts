@@ -1,4 +1,7 @@
+import { ChaosEngine, type ChaosHttpDecision, type ChaosRealtimeDecision } from "./chaos/engine.js";
 import { VALID_MODES, normalizeConfig } from "./config.js";
+import { ActivityMonitor } from "./devtools/activity.js";
+import { LiveOverrideStore } from "./devtools/overrides.js";
 import { createLogger } from "./logger.js";
 import { createRequestMatcher, shouldInterceptUrl } from "./matcher.js";
 import { RealtimeSessionManager, type RealtimeFilterOptions } from "./realtime/manager.js";
@@ -14,6 +17,10 @@ import {
   MockReplayConfigError,
   MockReplayStrictError,
   type AssertStrictOptions,
+  type ChaosEvent,
+  type ChaosScenario,
+  type ChaosScenarioInput,
+  type ChaosStats,
   type CustomProtocolMatcher,
   type DetectedProtocolMatch,
   type EngineStats,
@@ -27,9 +34,14 @@ import {
   type MissNotificationMeta,
   type MockReplayEngineOptions,
   type MockReplayMode,
+  type NetworkProfileConfig,
+  type NetworkProfileName,
+  type NormalizedChaosConfig,
+  type NormalizedDevToolsConfig,
   type NormalizedEngineConfig,
   type NormalizedLoggingConfig,
   type NormalizedMatchingConfig,
+  type NormalizedNetworkProfile,
   type NormalizedProtocolsConfig,
   type NormalizedRealtimeConfig,
   type NormalizedRequest,
@@ -41,6 +53,7 @@ import {
   type ProtocolMatcher,
   type ProtocolName,
   type RealtimeConnectionHandle,
+  type RealtimeKind,
   type RealtimeSessionRecord,
   type RealtimeSessionsInput,
   type RealtimeStats,
@@ -123,12 +136,17 @@ export class MockReplayEngine {
   readonly statefulConfig: NormalizedStatefulConfig;
   readonly sanitizationConfig: NormalizedSanitizationConfig;
   readonly strictConfig: NormalizedStrictConfig;
+  readonly chaosConfig: NormalizedChaosConfig;
+  readonly devtoolsConfig: NormalizedDevToolsConfig;
 
   readonly logger: Logger;
   readonly matcher: RequestMatcher;
   readonly sanitizer: Sanitizer;
   readonly sessions: SessionManager;
   readonly realtime: RealtimeSessionManager;
+  readonly chaos: ChaosEngine;
+  readonly overrides: LiveOverrideStore;
+  readonly activity: ActivityMonitor;
 
   activeScenario: string;
   stats: EngineStats;
@@ -165,6 +183,8 @@ export class MockReplayEngine {
     this.statefulConfig = config.stateful;
     this.sanitizationConfig = config.sanitization;
     this.strictConfig = config.strict;
+    this.chaosConfig = config.chaos;
+    this.devtoolsConfig = config.devtools;
 
     this.logger = createLogger(config.logging);
 
@@ -177,6 +197,32 @@ export class MockReplayEngine {
     this.sanitizer = createSanitizer({
       sanitization: config.sanitization
     });
+
+    this.overrides = new LiveOverrideStore();
+    this.activity = new ActivityMonitor({
+      maxEntries: config.devtools.maxActivityEntries,
+      sanitizer: this.sanitizer
+    });
+    this.chaos = new ChaosEngine(
+      {
+        ...config.chaos,
+        onChaosEvent: (event: ChaosEvent) => {
+          this.activity.record({
+            kind: "chaos",
+            protocol: event.protocol,
+            method: event.method,
+            url: event.url,
+            status: event.status ?? null,
+            durationMs: event.delayMs,
+            chaosScenario: event.scenarioName,
+            faultType: event.failureType || event.malformedType || event.kind,
+            error: event.kind === "network-failure" ? event.detail : undefined
+          });
+          config.chaos.onChaosEvent?.(event);
+        }
+      },
+      config.baseUrl
+    );
 
     this.sessions = new SessionManager({
       defaultSessionId: config.stateful.defaultSessionId,
@@ -468,14 +514,15 @@ export class MockReplayEngine {
     const resolution = session.resolveMatch(cursorKey, candidates, input, effectiveSequencing);
 
     if (resolution.entry) {
+      const { entry: overriddenEntry } = this.overrides.applyOverride(resolution.entry);
       const adaptedEntry =
         detected && typeof detected.matcher.adaptResponse === "function"
-          ? detected.matcher.adaptResponse(resolution.entry, input, {
+          ? detected.matcher.adaptResponse(overriddenEntry, input, {
               sessionId,
               scenario,
               sequenceIndex: resolution.sequenceIndex
             })
-          : resolution.entry;
+          : overriddenEntry;
 
       return {
         signature,
@@ -579,6 +626,18 @@ export class MockReplayEngine {
         url: meta.url || entry.request.url
       }
     );
+    this.activity.record({
+      kind: "replay",
+      protocol: meta.protocol || entry.protocol || "rest",
+      method: meta.method || entry.request.method,
+      url: meta.url || entry.request.url,
+      status: entry.response.status,
+      signature: entry.signature,
+      scenario: entry.scenario || this.activeScenario,
+      overridden: entry.response.headers["x-mock-replay-override"] === "true",
+      request: entry.request,
+      response: entry.response
+    });
     if (this.onReplay) {
       this.onReplay(entry, meta);
     }
@@ -596,6 +655,16 @@ export class MockReplayEngine {
       },
       meta.diagnostics?.hint
     );
+    this.activity.record({
+      kind: "miss",
+      protocol: meta.protocol || "rest",
+      method: (request.method || "GET").toUpperCase(),
+      url: request.url,
+      status: null,
+      signature,
+      scenario: this.activeScenario,
+      error: meta.diagnostics?.hint || "No recorded fixture matched"
+    });
     if (this.onMiss) {
       this.onMiss(signature, request, meta);
     }
@@ -607,6 +676,15 @@ export class MockReplayEngine {
     session.recordPassthrough();
     if (options.url || options.label) {
       this.logger.passthrough(options.label || options);
+    }
+    if (options.url) {
+      this.activity.record({
+        kind: "passthrough",
+        protocol: options.protocol || "rest",
+        method: options.method ? options.method.toUpperCase() : undefined,
+        url: options.url,
+        scenario: this.activeScenario
+      });
     }
   }
 
@@ -722,6 +800,18 @@ export class MockReplayEngine {
     this.stats.recorded += 1;
     session.recordCapture(entry);
     this.logger.record(label);
+    this.activity.record({
+      kind: "record",
+      protocol,
+      method,
+      url: entry.request.url,
+      status: entry.response.status,
+      durationMs,
+      signature: entry.signature,
+      scenario,
+      request: entry.request,
+      response: entry.response
+    });
 
     if (this.onRecord) {
       await this.onRecord(entry);
@@ -783,6 +873,104 @@ export class MockReplayEngine {
   clearFixtures(): void {
     this.fixtureBuckets.clear();
     this._usedFixtureKeys.clear();
+    this.overrides.restoreAll();
+  }
+
+  removeFixtureByKey(key: string): boolean {
+    for (const [sig, bucket] of this.fixtureBuckets.entries()) {
+      const idx = bucket.findIndex((entry) => getFixtureIdentityKey(entry) === key);
+      if (idx >= 0) {
+        bucket.splice(idx, 1);
+        if (bucket.length === 0) {
+          this.fixtureBuckets.delete(sig);
+        }
+        return true;
+      }
+    }
+    return false;
+  }
+
+  replaceFixtureByKey(key: string, replacement: FixtureEntry): boolean {
+    for (const bucket of this.fixtureBuckets.values()) {
+      const idx = bucket.findIndex((entry) => getFixtureIdentityKey(entry) === key);
+      if (idx >= 0) {
+        bucket[idx] = replacement;
+        return true;
+      }
+    }
+    return false;
+  }
+
+  // Chaos Engineering API
+  evaluateHttpChaos(request: RequestInput, protocol?: ProtocolName): ChaosHttpDecision {
+    if (!this.chaos.isEnabled()) {
+      return {
+        applied: false,
+        requestDelayMs: 0,
+        responseDelayMs: 0,
+        timeoutMs: null,
+        bandwidthBytesPerSec: null,
+        jitterMs: 0
+      };
+    }
+    const effectiveProtocol = protocol ?? this.detectProtocol(request).protocol;
+    return this.chaos.evaluateHttp(request, effectiveProtocol);
+  }
+
+  evaluateRealtimeChaos(kind: RealtimeKind, url: string): ChaosRealtimeDecision {
+    return this.chaos.evaluateRealtime(kind, url);
+  }
+
+  enableChaos(): void {
+    this.chaos.enable();
+  }
+
+  disableChaos(): void {
+    this.chaos.disable();
+  }
+
+  isChaosEnabled(): boolean {
+    return this.chaos.isEnabled();
+  }
+
+  setNetworkProfile(profile: NetworkProfileName | NetworkProfileConfig): NormalizedNetworkProfile {
+    return this.chaos.setNetworkProfile(profile);
+  }
+
+  getNetworkProfile(): NormalizedNetworkProfile {
+    return this.chaos.getNetworkProfile();
+  }
+
+  addChaosScenario(input: ChaosScenarioInput): ChaosScenario {
+    return this.chaos.addScenario(input);
+  }
+
+  removeChaosScenario(idOrName: string): boolean {
+    return this.chaos.removeScenario(idOrName);
+  }
+
+  listChaosScenarios(): ChaosScenario[] {
+    return this.chaos.listScenarios();
+  }
+
+  activateChaosScenario(idOrName: string): boolean {
+    return this.chaos.activateScenario(idOrName);
+  }
+
+  deactivateChaosScenario(idOrName: string): boolean {
+    return this.chaos.deactivateScenario(idOrName);
+  }
+
+  setChaosSeed(seed: number | string | null): void {
+    this.chaos.setSeed(seed);
+  }
+
+  resetChaos(): void {
+    this.chaos.reset();
+  }
+
+  getChaosStats(): ChaosStats {
+    return this.chaos.getStats();
   }
 
   // Strict mode enforcement & verification API
@@ -800,6 +988,16 @@ export class MockReplayEngine {
     const violation = createStrictViolation(input);
     this._strictViolations.push(violation);
     this.logger.error(`[STRICT:${violation.kind}] ${violation.message}`);
+    this.activity.record({
+      kind: "strict-violation",
+      protocol: violation.protocol || "rest",
+      method: violation.method,
+      url: violation.url || "/",
+      signature: violation.signature,
+      scenario: violation.scenario || this.activeScenario,
+      faultType: violation.kind,
+      error: violation.message
+    });
     if (this.onStrictViolation) {
       this.onStrictViolation(violation);
     }

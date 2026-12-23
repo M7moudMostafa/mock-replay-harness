@@ -109,8 +109,15 @@ async function main() {
     }
   }
 
+  // 5. Copy Manifest V3 Chrome Extension bundle into dist/chrome-extension
+  const chromeSrcDir = path.join(ROOT, "extensions", "chrome");
+  const chromeDistDir = path.join(DIST_DIR, "chrome-extension");
+  if (fs.existsSync(chromeSrcDir)) {
+    fs.cpSync(chromeSrcDir, chromeDistDir, { recursive: true });
+  }
+
   console.log(
-    `[Mock & Replay Harness] Built ${tsFiles.length} modules for ESM (dist/esm) and CommonJS (dist/cjs) with declarations and source maps.`
+    `[Mock & Replay Harness] Built ${tsFiles.length} modules for ESM (dist/esm) and CommonJS (dist/cjs) with declarations, source maps, and Chrome Extension.`
   );
 }
 

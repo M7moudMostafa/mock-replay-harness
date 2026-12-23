@@ -394,10 +394,11 @@ describe("Playwright E2E Integration — HTTP, Multi-Protocol, SSE & WebSockets"
 
       // WebSocket replay (text + binary frames + close)
       const wsReplay = replayPage.dispatchWebSocket("wss://app.test/ws/live");
-      await new Promise((r) => setTimeout(r, 15));
+      await vi.waitFor(() => {
+        expect(wsReplay.browserClosed).toEqual([{ code: 1000, reason: "done" }]);
+      });
       expect(wsReplay.clientSentToBrowser[0]).toBe("hello-client");
       expect(wsReplay.clientSentToBrowser[1]).toEqual(new Uint8Array([4, 5, 6]));
-      expect(wsReplay.browserClosed).toEqual([{ code: 1000, reason: "done" }]);
 
       // Assertions
       replayer.assertRequested("https://app.test/api/cart", { times: 1 });

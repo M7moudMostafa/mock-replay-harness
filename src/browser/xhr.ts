@@ -7,6 +7,7 @@ import {
   MockReplayStrictError,
   type FixtureEntry,
   type MockReplayEngineOptions,
+  type RecordedResponse,
   type RequestInput
 } from "../core/types.js";
 import {
@@ -239,6 +240,25 @@ export function installXHRHarness(
         body: parseStructuredBody(body)
       };
 
+      const chaosDecision = engine.evaluateHttpChaos(reqDetails);
+      if (chaosDecision.applied) {
+        if (chaosDecision.networkError) {
+          this._deliverChaosNetworkFailure(
+            chaosDecision.networkError,
+            chaosDecision.requestDelayMs
+          );
+          return;
+        }
+        if (chaosDecision.httpErrorResponse) {
+          this._deliverRecordedResponse(
+            chaosDecision.httpErrorResponse,
+            chaosDecision.requestDelayMs,
+            false
+          );
+          return;
+        }
+      }
+
       if (!engine.shouldIntercept(this._url)) {
         if (engine.isStrictMode() && engine.strictConfig.blockPassthrough) {
           const violation = engine.recordStrictViolation(
@@ -285,6 +305,19 @@ export function installXHRHarness(
             method: this._method,
             url: this._url
           });
+          if (chaosDecision.applied) {
+            const afterChaos = engine.chaos.applyHttpResponseChaos(entry.response, chaosDecision);
+            const totalDelay =
+              Math.max(0, engine.replayDelayMs) +
+              chaosDecision.requestDelayMs +
+              afterChaos.extraDelayMs;
+            if (afterChaos.timedOut) {
+              this._deliverChaosTimeout(totalDelay);
+              return;
+            }
+            this._deliverRecordedResponse(afterChaos.response, totalDelay, true);
+            return;
+          }
           this._deliverReplayedEntry(entry);
           return;
         }
@@ -344,16 +377,24 @@ export function installXHRHarness(
     }
 
     private _deliverReplayedEntry(entry: FixtureEntry): void {
+      this._deliverRecordedResponse(entry.response, Math.max(0, engine.replayDelayMs), true);
+    }
+
+    private _deliverRecordedResponse(
+      recorded: RecordedResponse,
+      delayMs: number,
+      includeHitHeader: boolean
+    ): void {
       const complete = (): void => {
-        this._status = entry.response.status || 200;
-        this._statusText = entry.response.statusText || "";
+        this._status = recorded.status || 200;
+        this._statusText = recorded.statusText || "";
         this._responseURL = this._url;
         this._responseHeaders = {
-          ...entry.response.headers,
-          "x-mock-replay-harness": "hit"
+          ...recorded.headers,
+          ...(includeHitHeader ? { "x-mock-replay-harness": "hit" } : {})
         };
 
-        const rawBody = entry.response.body;
+        const rawBody = recorded.body;
         if (rawBody === null || rawBody === undefined) {
           this._responseText = "";
         } else if (typeof rawBody === "string") {
@@ -361,8 +402,7 @@ export function installXHRHarness(
         } else {
           this._responseText = JSON.stringify(rawBody);
           if (!this._responseHeaders["content-type"]) {
-            this._responseHeaders["content-type"] =
-              entry.response.contentType || "application/json";
+            this._responseHeaders["content-type"] = recorded.contentType || "application/json";
           }
         }
 
@@ -397,8 +437,38 @@ export function installXHRHarness(
       if (!this._async) {
         complete();
       } else {
-        this._schedule(complete, Math.max(0, engine.replayDelayMs));
+        this._schedule(complete, Math.max(0, delayMs));
       }
+    }
+
+    private _deliverChaosNetworkFailure(
+      error: Error & { faultType?: string },
+      delayMs: number
+    ): void {
+      const eventType =
+        error.faultType === "timeout" ? "timeout" : error.faultType === "abort" ? "abort" : "error";
+      const fail = (): void => {
+        this._status = 0;
+        this._statusText = "";
+        this._responseText = "";
+        this._response = null;
+        this._readyState = HarnessedXMLHttpRequest.DONE;
+        this.dispatchEvent(createCompatEvent("readystatechange"));
+        this.dispatchEvent(createCompatEvent(eventType));
+        this.dispatchEvent(createCompatEvent("loadend"));
+      };
+      if (!this._async) {
+        fail();
+      } else {
+        this._schedule(fail, Math.max(0, delayMs));
+      }
+    }
+
+    private _deliverChaosTimeout(delayMs: number): void {
+      this._deliverChaosNetworkFailure(
+        Object.assign(new Error("Simulated timeout"), { faultType: "timeout" }),
+        delayMs
+      );
     }
 
     private _deliverStrictError(error: MockReplayStrictError): void {

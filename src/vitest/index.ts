@@ -22,6 +22,9 @@ import { FixtureStore } from "../core/store.js";
 import {
   MockReplayConfigError,
   type AssertStrictOptions,
+  type ChaosScenario,
+  type ChaosScenarioInput,
+  type ChaosStats,
   type CustomProtocolMatcher,
   type DetectedProtocolMatch,
   type EngineStats,
@@ -31,6 +34,9 @@ import {
   type MissDiagnostics,
   type MockReplayEngineOptions,
   type MockReplayMode,
+  type NetworkProfileConfig,
+  type NetworkProfileName,
+  type NormalizedNetworkProfile,
   type ProtocolMatcher,
   type ProtocolName,
   type RealtimeConnectionHandle,
@@ -204,6 +210,20 @@ export interface VitestHarnessController {
   assertRealtimeReplayed(kind?: RealtimeKind, minCount?: number): void;
   getSummary(): TestHarnessSummary;
   formatSummary(): string;
+  // v4.2.0 Chaos Engineering controls
+  enableChaos(): void;
+  disableChaos(): void;
+  isChaosEnabled(): boolean;
+  setNetworkProfile(profile: NetworkProfileName | NetworkProfileConfig): NormalizedNetworkProfile;
+  getNetworkProfile(): NormalizedNetworkProfile;
+  addChaosScenario(input: ChaosScenarioInput): ChaosScenario;
+  removeChaosScenario(idOrName: string): boolean;
+  listChaosScenarios(): ChaosScenario[];
+  activateChaosScenario(idOrName: string): boolean;
+  deactivateChaosScenario(idOrName: string): boolean;
+  setChaosSeed(seed: number | string | null): void;
+  resetChaos(): void;
+  getChaosStats(): ChaosStats;
 }
 
 export interface VitestSuiteHarness {
@@ -531,7 +551,21 @@ export function createVitestHarness(options: VitestHarnessOptions = {}): VitestH
     assertAllFixturesUsed: (opts) => assertAllFixturesUsed(engine, opts),
     assertRealtimeReplayed: (kind, minCount) => assertRealtimeReplayed(engine, kind, minCount),
     getSummary: () => getTestSummary(engine),
-    formatSummary: () => formatTestSummary(getTestSummary(engine))
+    formatSummary: () => formatTestSummary(getTestSummary(engine)),
+    // v4.2.0 Chaos Engineering controls
+    enableChaos: () => engine.enableChaos(),
+    disableChaos: () => engine.disableChaos(),
+    isChaosEnabled: () => engine.isChaosEnabled(),
+    setNetworkProfile: (profile) => engine.setNetworkProfile(profile),
+    getNetworkProfile: () => engine.getNetworkProfile(),
+    addChaosScenario: (input) => engine.addChaosScenario(input),
+    removeChaosScenario: (idOrName) => engine.removeChaosScenario(idOrName),
+    listChaosScenarios: () => engine.listChaosScenarios(),
+    activateChaosScenario: (idOrName) => engine.activateChaosScenario(idOrName),
+    deactivateChaosScenario: (idOrName) => engine.deactivateChaosScenario(idOrName),
+    setChaosSeed: (seed) => engine.setChaosSeed(seed),
+    resetChaos: () => engine.resetChaos(),
+    getChaosStats: () => engine.getChaosStats()
   };
 
   return controller;
