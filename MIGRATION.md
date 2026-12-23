@@ -1,6 +1,17 @@
 # Migration Guide
 
-Mock & Replay Harness prioritizes backward compatibility across releases. Existing v1.x, v2.x, v3.x, and v4.x fixture files (`schemaVersion: 1`) and public APIs continue to work seamlessly in **v4.1.1**.
+Mock & Replay Harness prioritizes backward compatibility across releases. Existing v1.x, v2.x, v3.x, and v4.x fixture files (`schemaVersion: 1`) and public APIs continue to work seamlessly in **v4.1.2**.
+
+---
+
+## Upgrading from v4.1.1 → v4.1.2
+
+No breaking changes for existing `"replay"`, `"record"`, `"auto"`, or `"passthrough"` consumers — drop-in release introducing the Automated Testing Ecosystem:
+
+- **New Subpath Entry Points**: `mock-replay-harness/vitest` (`createVitestHarness`, `setupMockReplay`, `withMockReplay`, `createVitestFixture`, `mockReplayMatchers`, `registerMockReplayMatchers`) and `mock-replay-harness/playwright` (`attachPlaywrightHarness`, `createPlaywrightFixture`, `createPlaywrightInitScript`).
+- **Enhanced `"strict"` Mode**: Previously documented as an alias for `"replay"`, `"strict"` mode now enforces full deterministic strictness via `MockReplayStrictError` (failing on missing fixtures, request mismatches, sequence exhaustion by default, invalid responses, and unrecorded real-time streams). Existing `"replay"` mode behavior (`MockReplayMissError`, `MockReplaySequenceExhaustedError`, `onExhausted: "repeat-last"`) is 100% unchanged.
+- **Node.js `node:http`/`node:https` & Real-Time Support**: Opt-in `installNodeHttpHarness()` / `installServerHarness({ interceptNodeHttp: true })` and pure-Node `replayRealtimeInNode()` work directly in Node.js 18–24 with zero browser dependencies.
+- **Stable Error `.code` Properties**: Added `readonly code` to all custom error classes (`MOCK_REPLAY_CONFIG_ERROR`, `MOCK_REPLAY_MISS`, `MOCK_REPLAY_SEQUENCE_EXHAUSTED`, `MOCK_REPLAY_FIXTURE_ERROR`, `MOCK_REPLAY_STRICT_ERROR`, `MOCK_REPLAY_ASSERTION_ERROR`).
 
 ---
 

@@ -1,9 +1,11 @@
 import { MockReplayEngine } from "../core/engine.js";
 import { normalizeHeaders } from "../core/sanitizer.js";
 import { parseStructuredBody } from "../core/shared.js";
+import { buildMissStrictViolation, buildPassthroughBlockedViolation } from "../core/strict.js";
 import {
   MockReplayMissError,
   MockReplaySequenceExhaustedError,
+  MockReplayStrictError,
   type FixtureEntry,
   type MockReplayEngineOptions,
   type RequestInput
@@ -139,6 +141,16 @@ export function installFetchHarness(
     const reqDetails = await extractRequestDetails(input, init);
 
     if (!engine.shouldIntercept(reqDetails.url)) {
+      if (engine.isStrictMode() && engine.strictConfig.blockPassthrough) {
+        const violation = engine.recordStrictViolation(
+          buildPassthroughBlockedViolation(
+            { method: reqDetails.method, url: reqDetails.url },
+            engine.resolveSessionId(reqDetails),
+            engine.resolveScenario(reqDetails)
+          )
+        );
+        throw new MockReplayStrictError(violation);
+      }
       engine.notifyPassthrough({ method: reqDetails.method, url: reqDetails.url });
       return originalFetch(input, init);
     }
@@ -150,6 +162,16 @@ export function installFetchHarness(
       const { signature, entry } = matchResult;
 
       if (entry) {
+        if (engine.isStrictMode()) {
+          const strictViolation = engine.validateStrictMatch(reqDetails, entry, {
+            sessionId: matchResult.sessionId,
+            scenario: matchResult.scenario
+          });
+          if (strictViolation) {
+            const recorded = engine.recordStrictViolation(strictViolation);
+            throw new MockReplayStrictError(recorded);
+          }
+        }
         engine.notifyHit(entry, {
           sessionId: matchResult.sessionId,
           sequenceIndex: matchResult.sequenceIndex,
@@ -177,6 +199,18 @@ export function installFetchHarness(
           label: matchResult.label,
           diagnostics: matchResult.diagnostics
         });
+
+        const shouldThrowStrict =
+          engine.isStrictMode() &&
+          (matchResult.exhausted
+            ? engine.strictConfig.failOnSequenceExhausted
+            : engine.strictConfig.failOnMissing);
+        if (shouldThrowStrict) {
+          const violation = engine.recordStrictViolation(
+            buildMissStrictViolation(reqDetails, matchResult)
+          );
+          throw new MockReplayStrictError(violation);
+        }
 
         const method = reqDetails.method;
         if (matchResult.exhausted) {

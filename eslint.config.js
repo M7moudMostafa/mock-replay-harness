@@ -7,6 +7,12 @@ const NODE_ONLY_SRC_FILES = [
   "src/cli.ts",
   "src/core/store.ts",
   "src/server/index.ts",
+  "src/server/node-http.ts",
+  "src/server/node-realtime.ts",
+  "src/testing/isolation.ts",
+  "src/testing/index.ts",
+  "src/vitest/index.ts",
+  "src/playwright/index.ts",
   "src/vite/index.ts",
   "src/index.ts",
   "src/core/index.ts"

@@ -6,6 +6,7 @@ import {
 import type { RealtimeFilterOptions } from "../core/realtime/manager.js";
 import type { ReplaySessionOptions } from "../core/session.js";
 import type {
+  AssertStrictOptions,
   CustomProtocolMatcher,
   DetectedProtocolMatch,
   EngineStats,
@@ -23,7 +24,9 @@ import type {
   RealtimeStats,
   ReplaySessionHandle,
   RequestInput,
-  SessionHistoryEntry
+  SessionHistoryEntry,
+  StrictViolation,
+  UnusedFixturesOptions
 } from "../core/types.js";
 import { getGlobalTarget } from "./events.js";
 import { installFetchHarness } from "./fetch.js";
@@ -73,6 +76,12 @@ export interface BrowserHarnessController {
   resetRealtime(): void;
   setReplaySpeed(speed: number): void;
   getRealtimeStats(): RealtimeStats;
+  // v4.1.2 strict mode controls
+  isStrictMode(): boolean;
+  getStrictViolations(): StrictViolation[];
+  clearStrictViolations(): void;
+  getUnusedFixtures(opts?: UnusedFixturesOptions): FixtureEntry[];
+  assertStrict(opts?: AssertStrictOptions): void;
 }
 
 /**
@@ -161,7 +170,13 @@ export function installHarness(
     stopAllRealtime: () => engine.stopAllRealtime(),
     resetRealtime: () => engine.resetRealtime(),
     setReplaySpeed: (speed) => engine.setReplaySpeed(speed),
-    getRealtimeStats: () => engine.getRealtimeStats()
+    getRealtimeStats: () => engine.getRealtimeStats(),
+    // v4.1.2 strict mode controls
+    isStrictMode: () => engine.isStrictMode(),
+    getStrictViolations: () => engine.getStrictViolations(),
+    clearStrictViolations: () => engine.clearStrictViolations(),
+    getUnusedFixtures: (opts) => engine.getUnusedFixtures(opts),
+    assertStrict: (opts) => engine.assertStrict(opts)
   };
 }
 
@@ -248,15 +263,27 @@ export {
 } from "../core/session.js";
 export { cloneDeep, isPlainObject, parseJsonPath, parseStructuredBody } from "../core/shared.js";
 export {
+  buildMissStrictViolation,
+  buildPassthroughBlockedViolation,
+  buildRealtimeMissStrictViolation,
+  buildUnusedFixtureViolation,
+  classifyMissViolationKind,
+  createStrictViolation,
+  getFixtureIdentityKey,
+  validateFixtureResponse
+} from "../core/strict.js";
+export {
   MockReplayConfigError,
   MockReplayFixtureError,
   MockReplayMissError,
   MockReplaySequenceExhaustedError,
+  MockReplayStrictError,
   isFixtureEntry,
   isFixtureFileSchema,
   isRealtimeSessionRecord
 } from "../core/types.js";
 export type {
+  AssertStrictOptions,
   BuiltInProtocolName,
   CompiledRegexRule,
   CustomProtocolMatcher,
@@ -308,6 +335,7 @@ export type {
   NormalizedSanitizationConfig,
   NormalizedSequencingConfig,
   NormalizedStatefulConfig,
+  NormalizedStrictConfig,
   PassthroughNotificationMeta,
   ProtocolDetectionResult,
   ProtocolMatcher,
@@ -352,7 +380,52 @@ export type {
   SessionStats,
   StartupBannerDetails,
   StatefulOptions,
+  StrictModeOptions,
+  StrictResponseCheckResult,
+  StrictViolation,
+  StrictViolationInput,
+  StrictViolationKind,
+  UnusedFixturesOptions,
   UrlPattern,
   WebSocketRealtimeOptions
 } from "../core/types.js";
-export { VALID_MODES, normalizeConfig, resolveMode } from "../core/config.js";
+export {
+  VALID_MODES,
+  normalizeConfig,
+  normalizeStrictConfig,
+  resolveMode
+} from "../core/config.js";
+export {
+  MockReplayAssertionError,
+  assertAllFixturesUsed,
+  assertNoMisses,
+  assertNoStrictViolations,
+  assertNotRequested,
+  assertRealtimeReplayed,
+  assertRequestCount,
+  assertRequested,
+  assertStrict,
+  extractEngine,
+  formatTestSummary,
+  getInteractions,
+  getTestSummary,
+  matchesInteraction,
+  mockReplayMatchers,
+  registerMockReplayMatchers,
+  type EngineLikeTarget,
+  type ExpectLike,
+  type ExpectMatcherFn,
+  type ExpectMatcherResult,
+  type MockReplayCustomMatchers,
+  type RequestAssertionFilter,
+  type RequestAssertionMatcher,
+  type RequestCountAssertionOptions,
+  type TestHarnessSummary
+} from "../testing/assertions.js";
+export {
+  hashTestIdentifier,
+  isCIEnvironment,
+  resolveTestMode,
+  slugifyTestSegment,
+  type ResolveTestModeOptions
+} from "../testing/ci.js";

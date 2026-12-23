@@ -43,7 +43,7 @@
 - **Stateful Sessions, Sequencing & Named Scenarios**: Isolated replay sessions, ordered polling sequence playback (`repeat-last`, `cycle`, `error`, `fallback`), named scenarios (`default`, `empty`, `error`), and contract-first seeding / OpenAPI 3.x & Swagger 2.0 import.
 - **Automatic Secret Sanitization**: Redacts sensitive headers, request/response body fields, query parameters, JWT/Bearer/Basic credentials, and custom regex patterns before persistence without mutating live traffic.
 - **Strict TypeScript & Dual ESM/CJS Distribution**: Compiled ESM (`dist/esm`) and CommonJS (`dist/cjs`) outputs with `.d.ts` declarations, source maps, generics, runtime type guards, a browser-safe entrypoint (zero Node.js built-ins), and **zero runtime dependencies**.
-- **First-Class Integrations**: Vite dev-server plugin (`mockReplay()`), browser harness (`mock-replay-harness/browser`), Node.js / Next.js App Router server harness (`mock-replay-harness/server`), and the `mock-replay-harness` CLI.
+- **First-Class Testing & Framework Integrations**: Native **Vitest** (`mock-replay-harness/vitest`), **Playwright E2E** (`mock-replay-harness/playwright`), **Strict Mode** enforcement (`MockReplayStrictError`), pure **Node.js** `fetch` / `node:http` / `node:https` / WebSocket / SSE support (`mock-replay-harness/server`), Vite dev-server plugin (`mock-replay-harness/vite`), browser harness (`mock-replay-harness/browser`), and the `mock-replay-harness` CLI.
 
 ---
 
@@ -54,7 +54,7 @@ npm install -D mock-replay-harness
 ```
 
 - Requires **Node.js `>= 18.0.0`**.
-- **Vite (`>= 4.0.0`)** is an optional peer dependency required only when using the Vite plugin.
+- **Vite (`>= 4.0.0`)**, **Vitest (`>= 1.0.0`)**, and **Playwright (`@playwright/test >= 1.40.0`)** are optional peer dependencies required only when using their respective integrations.
 - **TypeScript declarations (`.d.ts`) are bundled** — consumers do not need `typescript` or a separate `@types/*` package.
 - **Zero runtime dependencies**.
 
@@ -101,13 +101,13 @@ MOCK_REPLAY_MODE=passthrough npm run dev
 
 ### Record and Replay Modes
 
-| Mode            | Behavior                                                                                                                                   |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `"record"`      | Forwards HTTP requests and real-time connections to the live backend and persists sanitized fixtures and sessions.                         |
-| `"replay"`      | Serves exclusively from saved fixtures and real-time sessions with zero live network traffic. Throws `MockReplayMissError` on HTTP misses. |
-| `"auto"`        | Replays matching fixtures/sessions when present; transparently records missing ones against the live backend.                              |
-| `"passthrough"` | Completely bypasses interception and passes native `fetch`, `XMLHttpRequest`, `WebSocket`, and `EventSource` straight through.             |
-| `"strict"`      | Alias for `"replay"`.                                                                                                                      |
+| Mode            | Behavior                                                                                                                                                                                                                                       |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `"record"`      | Forwards HTTP requests and real-time connections to the live backend and persists sanitized fixtures and sessions.                                                                                                                             |
+| `"replay"`      | Serves exclusively from saved fixtures and real-time sessions with zero live network traffic. Throws `MockReplayMissError` on HTTP misses.                                                                                                     |
+| `"auto"`        | Replays matching fixtures/sessions when present; transparently records missing ones against the live backend.                                                                                                                                  |
+| `"passthrough"` | Completely bypasses interception and passes native `fetch`, `XMLHttpRequest`, `WebSocket`, and `EventSource` straight through.                                                                                                                 |
+| `"strict"`      | Deterministic strict replay mode: immediately fails with `MockReplayStrictError` on missing recordings, request mismatches, sequence exhaustion, invalid responses, real-time misses, and (optionally) blocked passthrough or unused fixtures. |
 
 ### Browser Harness (`mock-replay-harness/browser`)
 
@@ -141,12 +141,71 @@ import type { MockReplayMode } from "mock-replay-harness";
 const harness = installServerHarness({
   mode: (process.env.MOCK_REPLAY_MODE as MockReplayMode | undefined) ?? "auto",
   fixturesDir: "./fixtures",
-  include: ["https://api.example.com"]
+  include: ["https://api.example.com"],
+  interceptNodeHttp: true, // Also intercept node:http & node:https clients
+  interceptWebSocket: true, // Offline WS replay in pure Node.js without browser globals
+  interceptSSE: true // Recording & offline SSE replay in pure Node.js
 });
 
 // Reload fixtures from disk at any time
 harness.reloadFixtures();
 ```
+
+### Vitest Integration (`mock-replay-harness/vitest`)
+
+```ts
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { registerMockReplayMatchers, setupMockReplay } from "mock-replay-harness/vitest";
+
+registerMockReplayMatchers(expect);
+
+describe("Orders API", () => {
+  const mock = setupMockReplay({
+    hooks: { beforeEach, afterEach },
+    fixturesDir: "./fixtures/orders",
+    mode: "strict",
+    strict: { failOnUnusedFixtures: true }
+  });
+
+  it("replays REST, GraphQL, JSON-RPC, WS & SSE offline with strict verification", async () => {
+    const res = await fetch("https://api.example.com/orders");
+    expect(res.status).toBe(200);
+    mock.assertRequested({ method: "GET", url: "/orders" }, { times: 1 });
+    mock.assertNoStrictViolations();
+  });
+});
+```
+
+Also supports Vitest's `test.extend({ mockReplay: createVitestFixture(...) })` fixture API, scoped `withMockReplay(options, fn)` callbacks, and standalone `createVitestHarness(options)`.
+
+### Playwright E2E Integration (`mock-replay-harness/playwright`)
+
+```ts
+// e2e/fixtures.ts
+import { test as base } from "@playwright/test";
+import { createPlaywrightFixture } from "mock-replay-harness/playwright";
+
+export const test = base.extend({
+  mockReplay: createPlaywrightFixture({
+    fixturesDir: "./fixtures/e2e",
+    include: ["/api", "/graphql", "/rpc", "/events", "/ws"]
+  })
+});
+```
+
+```ts
+// e2e/checkout.spec.ts
+import { expect, test } from "./fixtures";
+
+test("completes checkout completely offline", async ({ page, mockReplay }) => {
+  await page.goto("http://localhost:5173/checkout");
+  await page.getByRole("button", { name: "Place Order" }).click();
+  await expect(page.getByText("Order confirmed")).toBeVisible();
+  mockReplay.assertRequested({ method: "POST", url: "/api/checkout" }, { times: 1 });
+});
+```
+
+In CI (`CI=true`), both `mock-replay-harness/vitest` and `mock-replay-harness/playwright` automatically enforce `"strict"` mode, disallow accidental live recording, open fixture stores read-only, isolate per-test fixture paths for parallel workers, and run real-time streams in `"instant"` timing mode.
 
 ### CLI Workflow
 
@@ -309,6 +368,71 @@ const engine = new MockReplayEngine({
 });
 ```
 
+### Strict Mode & Automated Verification
+
+Strict mode (`mode: "strict"` or `strict: true | StrictModeOptions`) enforces fully deterministic replay for automated tests and CI pipelines:
+
+- **Missing Recordings (`missing-fixture`)**: Fails immediately with `MockReplayStrictError` when an endpoint has never been recorded.
+- **Request Mismatches (`request-mismatch`)**: Detects when a route or operation IS recorded but incoming query params, body fields, variables, or headers drifted, surfacing exact closest-fixture diffs.
+- **Unexpected Requests & Sequence Exhaustion (`sequence-exhausted` / `passthrough-blocked`)**: Defaults `sequencing.onExhausted` to `"error"` so extra unexpected calls fail immediately instead of repeating the last response, and optionally blocks unintercepted external passthrough (`blockPassthrough: true`).
+- **Response Integrity & Contract Validation (`response-mismatch`)**: Verifies valid HTTP status codes (`100`–`599`), valid JSON payloads for JSON content types, and optional custom `strict.validateMatch(request, entry)` assertions.
+- **Real-Time Misses & Unused Fixtures (`realtime-miss` / `unused-fixture`)**: Fails on unrecorded WebSocket/SSE connections and optionally verifies every recorded fixture was exercised (`failOnUnusedFixtures: true` / `assertStrict()`).
+
+```ts
+import { MockReplayStrictError } from "mock-replay-harness";
+import { withMockReplay } from "mock-replay-harness/vitest";
+
+await withMockReplay(
+  {
+    mode: "strict",
+    fixtures: recordedFixtures,
+    strict: {
+      blockPassthrough: true,
+      failOnUnusedFixtures: true,
+      validateMatch: (_req, entry) =>
+        entry.response.status < 500 || {
+          valid: false,
+          reason: "Unexpected 5xx response in fixture",
+          expected: "< 500",
+          actual: entry.response.status
+        }
+    }
+  },
+  async (harness) => {
+    const res = await fetch("https://api.example.com/users");
+    expect(res.status).toBe(200);
+    harness.assertStrict();
+  }
+);
+```
+
+### Node.js Programmatic & `node:http` / `node:https` Support
+
+Use `installNodeHttpHarness()` (or `installServerHarness({ interceptNodeHttp: true })`) to record and replay Node HTTP clients (`http.request`, `http.get`, `https.request`, `https.get`, Axios, Got, etc.), and `replayRealtimeInNode()` to replay recorded WebSocket and SSE streams directly in Node.js without any browser globals:
+
+```ts
+import http from "node:http";
+import { MockReplayEngine } from "mock-replay-harness";
+import { installNodeHttpHarness, replayRealtimeInNode } from "mock-replay-harness/server";
+
+const engine = new MockReplayEngine({ mode: "strict", fixtures, realtimeSessions });
+const uninstall = installNodeHttpHarness(engine);
+
+try {
+  // http.get / https.request now replay deterministically offline
+  http.get("http://api.example.com/health", (res) => {
+    console.log(res.statusCode);
+  });
+
+  // Replay recorded WS/SSE streams without WebSocket/EventSource globals
+  const replay = replayRealtimeInNode(engine, "websocket", "ws://api.example.com/live");
+  const events = await replay.done;
+  console.log(events.length);
+} finally {
+  uninstall();
+}
+```
+
 ### Stateful Sessions, Sequencing & Named Scenarios
 
 ```ts
@@ -382,7 +506,7 @@ if (engine.hasFixture({ method: "GET", url: "/api/users" })) {
 const snapshot = engine.exportFixtures();
 ```
 
-> **TypeScript `tsconfig.json` note**: Use `"moduleResolution": "NodeNext"`, `"Node16"`, or `"Bundler"` to resolve all subpath exports (`mock-replay-harness/browser`, `mock-replay-harness/server`, `mock-replay-harness/vite`, `mock-replay-harness/core`).
+> **TypeScript `tsconfig.json` note**: Use `"moduleResolution": "NodeNext"`, `"Node16"`, or `"Bundler"` to resolve all subpath exports (`mock-replay-harness/browser`, `mock-replay-harness/server`, `mock-replay-harness/vite`, `mock-replay-harness/vitest`, `mock-replay-harness/playwright`, `mock-replay-harness/core`).
 
 ---
 
@@ -390,13 +514,15 @@ const snapshot = engine.exportFixtures();
 
 ### Package Entry Points
 
-| Entry Point                   | Target Environment                                     | Primary Exports                                                                                                                                                                                                                                                                                                                                                                      |
-| ----------------------------- | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `mock-replay-harness`         | Node.js / Full (browser condition maps to `./browser`) | `mockReplay`, `MockReplayEngine`, `FixtureStore`, `installHarness`, `installServerHarness`, type guards, error classes, all types                                                                                                                                                                                                                                                    |
-| `mock-replay-harness/browser` | Browser-safe (0 Node built-ins)                        | `installHarness`, `installFetchHarness`, `installXHRHarness`, `installWebSocketHarness`, `installSSEHarness`, `MockReplayEngine`, `RealtimeScheduler`, protocol matchers, sanitizer, error classes                                                                                                                                                                                   |
-| `mock-replay-harness/vite`    | Node.js (Vite dev server)                              | `mockReplay`, `mockReplayVitePlugin`, `mockReplayHarness`, `FixtureStore`, `resolveFixtureFilePath`                                                                                                                                                                                                                                                                                  |
-| `mock-replay-harness/server`  | Node.js / Next.js SSR                                  | `installServerHarness`, `ServerHarnessController`                                                                                                                                                                                                                                                                                                                                    |
-| `mock-replay-harness/core`    | Core engine & utilities                                | `MockReplayEngine`, `FixtureStore`, `createRequestMatcher`, `createProtocolRegistry`, `RealtimeScheduler`, `RealtimeSessionManager`, `createSSEParser`, `formatSSEEvent`, `createSanitizer`, `createLogger`, `createSeedFixture`, `generateFixturesFromOpenApi`, `normalizeConfig`, `resolveMode`, `isFixtureEntry`, `isFixtureFileSchema`, `isRealtimeSessionRecord`, error classes |
+| Entry Point                      | Target Environment                                     | Primary Exports                                                                                                                                                                                                                                                                                                                                                                                                               |
+| -------------------------------- | ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `mock-replay-harness`            | Node.js / Full (browser condition maps to `./browser`) | `mockReplay`, `MockReplayEngine`, `FixtureStore`, `installHarness`, `installServerHarness`, `installNodeHttpHarness`, `createVitestHarness`, `setupMockReplay`, `withMockReplay`, `attachPlaywrightHarness`, `createPlaywrightFixture`, assertions, CI helpers, type guards, error classes, all types                                                                                                                         |
+| `mock-replay-harness/browser`    | Browser-safe (0 Node built-ins)                        | `installHarness`, `installFetchHarness`, `installXHRHarness`, `installWebSocketHarness`, `installSSEHarness`, `MockReplayEngine`, `RealtimeScheduler`, protocol matchers, sanitizer, strict helpers, browser-safe assertions & CI helpers, error classes                                                                                                                                                                      |
+| `mock-replay-harness/vitest`     | Node.js / DOM (Vitest)                                 | `createVitestHarness`, `setupMockReplay`, `withMockReplay`, `createVitestFixture`, `mockReplayMatchers`, `registerMockReplayMatchers`, assertion helpers, CI & isolation helpers, `MockReplayStrictError`, `MockReplayAssertionError`                                                                                                                                                                                         |
+| `mock-replay-harness/playwright` | Node.js (Playwright E2E)                               | `attachPlaywrightHarness`, `createPlaywrightFixture`, `createPlaywrightInitScript`, assertion helpers, CI & isolation helpers, `MockReplayStrictError`, `MockReplayAssertionError`                                                                                                                                                                                                                                            |
+| `mock-replay-harness/vite`       | Node.js (Vite dev server)                              | `mockReplay`, `mockReplayVitePlugin`, `mockReplayHarness`, `FixtureStore`, `resolveFixtureFilePath`                                                                                                                                                                                                                                                                                                                           |
+| `mock-replay-harness/server`     | Node.js / Next.js SSR / CI                             | `installServerHarness`, `installNodeHttpHarness`, `parseNodeHttpArgs`, `replayRealtimeInNode`, `createNodeFetchEventSourceClass`, `createNodeReplayWebSocketClass`, `ServerHarnessController`                                                                                                                                                                                                                                 |
+| `mock-replay-harness/core`       | Core engine & utilities                                | `MockReplayEngine`, `FixtureStore`, `createRequestMatcher`, `createProtocolRegistry`, `RealtimeScheduler`, `RealtimeSessionManager`, `createSSEParser`, `formatSSEEvent`, `createSanitizer`, `createLogger`, `createSeedFixture`, `generateFixturesFromOpenApi`, `normalizeConfig`, `normalizeStrictConfig`, `resolveMode`, strict helpers, `isFixtureEntry`, `isFixtureFileSchema`, `isRealtimeSessionRecord`, error classes |
 
 ### Harness Controller Methods (`installHarness` / `installServerHarness`)
 
@@ -407,6 +533,7 @@ const snapshot = engine.exportFixtures();
 | Sessions & Scenarios    | `createSession(id, opts)`, `getSession(id)`, `getActiveSession()`, `getActiveSessionId()`, `setActiveSession(id)`, `listSessions()` (browser), `resetSession(id)`, `resetSequence(sig, id)`, `resetAllSessions()` (browser), `deleteSession(id)` (browser), `getSessionHistory(id)`, `getScenario()`, `setScenario(name)`, `listScenarios()` |
 | Protocols & Diagnostics | `registerProtocol(matcher)`, `listProtocols()`, `detectProtocol(req)`, `explainMiss(req, opts)`                                                                                                                                                                                                                                              |
 | Real-Time (WS & SSE)    | `loadRealtimeSessions(sessions)`, `getRealtimeSessions(opts)`, `clearRealtimeSessions()`, `getActiveConnections()`, `stopAllRealtime()`, `resetRealtime()`, `setReplaySpeed(speed)`, `getRealtimeStats()`                                                                                                                                    |
+| Strict Mode             | `isStrictMode()`, `getStrictViolations()`, `clearStrictViolations()`, `getUnusedFixtures(opts)`, `assertStrict(opts)`                                                                                                                                                                                                                        |
 
 ### CLI Commands (`npx mock-replay-harness <command>`)
 
@@ -450,6 +577,7 @@ All options are validated eagerly via `normalizeConfig()` and throw `MockReplayC
 | `sequencing`   | `enabled: true`, `onExhausted: "repeat-last"` (`"repeat-last" \| "cycle" \| "error" \| "fallback"`), `fallbackResponse: null`                                                                                                                                                                                                   |
 | `stateful`     | `enabled: true`, `isolateSessions: true`, `recordHistory: true`, `defaultSessionId: "default"`, `sessionHeader: null`, `scenario: "default"`, `scenarioHeader: null`                                                                                                                                                            |
 | `sanitization` | `enabled: true`, `replacement: "[REDACTED]"`, `fields: []`, `headers: []`, `paths: []`, `patterns: []`, `detectBuiltInPatterns: true`                                                                                                                                                                                           |
+| `strict`       | `enabled: false` (`true` when `mode === "strict"`), `failOnMissing: true`, `failOnSequenceExhausted: true`, `failOnRealtimeMiss: true`, `blockPassthrough: false`, `failOnUnusedFixtures: false`, `validateResponses: true`, `throwOnRealtimeMiss: true`, `validateMatch`                                                       |
 | `logging`      | `enabled: false` (engine) / `true` (Vite), `level: "info"` (`"silent" \| "error" \| "warn" \| "info" \| "debug"`), `writer`                                                                                                                                                                                                     |
 
 ### Environment Variables
@@ -469,6 +597,9 @@ All runnable examples are verified automatically by `tests/examples.test.ts`:
 
 | Example                                                                                     | Description                                                                                     | Run Command                                                 |
 | ------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| [`examples/vitest-testing/`](./examples/vitest-testing/README.md)                           | Vitest offline unit & integration tests, strict mode, assertions, and Node.js WS/SSE replay     | `node examples/vitest-testing/run-example.mjs`              |
+| [`examples/playwright-e2e/`](./examples/playwright-e2e/README.md)                           | Playwright `test.extend()` E2E fixture, parallel isolation, REST/SSE/WS strict replay           | `node examples/playwright-e2e/run-example.mjs`              |
+| [`examples/ci-cd/`](./examples/ci-cd/README.md)                                             | Ready-to-use CI/CD templates for GitHub Actions, GitLab CI, CircleCI, and Azure Pipelines       | See CI/CD templates & guide                                 |
 | [`examples/multi-protocol-and-realtime/`](./examples/multi-protocol-and-realtime/README.md) | REST, JSON-RPC 2.0, GraphQL, and `RealtimeScheduler` offline replay                             | `node examples/multi-protocol-and-realtime/run-example.mjs` |
 | [`examples/custom-matchers/`](./examples/custom-matchers/README.md)                         | Custom matching rules and domain protocol matcher (`action-rpc`)                                | `node examples/custom-matchers/run-example.mjs`             |
 | [`examples/nextjs-app-router/`](./examples/nextjs-app-router/README.md)                     | Next.js App Router server-side replay via `instrumentation.js`                                  | See example README                                          |
@@ -518,12 +649,14 @@ All runnable examples are verified automatically by `tests/examples.test.ts`:
 
 All custom error classes preserve `instanceof` checks across ESM and CommonJS boundaries and expose stable `code` and diagnostic fields:
 
-| Error Class                        | Code                             | When Thrown                                                                                       | Key Properties                                                                              |
-| ---------------------------------- | -------------------------------- | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| `MockReplayConfigError`            | `MOCK_REPLAY_CONFIG_ERROR`       | Invalid option passed to `normalizeConfig`, `MockReplayEngine`, `mockReplay`, or `installHarness` | `field`                                                                                     |
-| `MockReplayMissError`              | `MOCK_REPLAY_MISS`               | Unmatched HTTP request in `"replay"` or `"strict"` mode                                           | `signature`, `method`, `url`, `protocol`, `sessionId`, `occurrence`, `diagnostics`          |
-| `MockReplaySequenceExhaustedError` | `MOCK_REPLAY_SEQUENCE_EXHAUSTED` | Sequenced endpoint exhausted with `sequencing.onExhausted: "error"`                               | `signature`, `method`, `url`, `protocol`, `sessionId`, `occurrence`, `total`, `diagnostics` |
-| `MockReplayFixtureError`           | `MOCK_REPLAY_FIXTURE_ERROR`      | Corrupted JSON, invalid fixture schema, or invalid path in `FixtureStore`                         | `filePath`, `cause`                                                                         |
+| Error Class                        | Code                             | When Thrown                                                                                                                                 | Key Properties                                                                                                               |
+| ---------------------------------- | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `MockReplayConfigError`            | `MOCK_REPLAY_CONFIG_ERROR`       | Invalid option passed to `normalizeConfig`, `MockReplayEngine`, `mockReplay`, or `installHarness`                                           | `field`                                                                                                                      |
+| `MockReplayMissError`              | `MOCK_REPLAY_MISS`               | Unmatched HTTP request in `"replay"` or `"strict"` mode                                                                                     | `signature`, `method`, `url`, `protocol`, `sessionId`, `occurrence`, `diagnostics`                                           |
+| `MockReplaySequenceExhaustedError` | `MOCK_REPLAY_SEQUENCE_EXHAUSTED` | Sequenced endpoint exhausted with `sequencing.onExhausted: "error"`                                                                         | `signature`, `method`, `url`, `protocol`, `sessionId`, `occurrence`, `total`, `diagnostics`                                  |
+| `MockReplayFixtureError`           | `MOCK_REPLAY_FIXTURE_ERROR`      | Corrupted JSON, invalid fixture schema, or invalid path in `FixtureStore`                                                                   | `filePath`, `cause`                                                                                                          |
+| `MockReplayStrictError`            | `MOCK_REPLAY_STRICT_ERROR`       | Strict mode violation (missing fixture, request/response mismatch, exhausted sequence, blocked passthrough, real-time miss, unused fixture) | `kind`, `violations`, `signature`, `method`, `url`, `protocol`, `sessionId`, `scenario`, `diagnostics`, `expected`, `actual` |
+| `MockReplayAssertionError`         | `MOCK_REPLAY_ASSERTION_ERROR`    | Testing assertion failure (`assertRequested`, `assertNoMisses`, `assertAllFixturesUsed`, etc.)                                              | `expected`, `actual`                                                                                                         |
 
 ```ts
 import { MockReplayConfigError, MockReplayMissError } from "mock-replay-harness";
@@ -641,12 +774,14 @@ npm run validate
 
 ## Browser and Runtime Compatibility
 
-| Environment          | Supported Versions                                              | Notes                                                                                  |
-| -------------------- | --------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| Node.js              | `>= 18.0.0` (CI-verified: 18, 20, 22, 24)                       | Full ESM and CommonJS support                                                          |
-| Vite (optional peer) | `>= 4.0.0` (CI-verified: 4, 5, 6)                               | `mockReplay()` plugin with automatic `vite-hmr` exclusion                              |
-| Modern Browsers      | ES2022+ (`fetch`, `XMLHttpRequest`, `WebSocket`, `EventSource`) | `mock-replay-harness/browser` bundles cleanly with zero Node.js built-ins              |
-| TypeScript           | `>= 5.0` (optional for consumers)                               | Bundled `.d.ts` + `.d.ts.map`; supports `NodeNext`, `Node16`, and `Bundler` resolution |
+| Environment                | Supported Versions                                              | Notes                                                                                               |
+| -------------------------- | --------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| Node.js                    | `>= 18.0.0` (CI-verified: 18, 20, 22, 24)                       | Full ESM, CommonJS, `fetch`, `node:http`/`node:https`, and pure-Node WS/SSE replay                  |
+| Vite (optional peer)       | `>= 4.0.0` (CI-verified: 4, 5, 6)                               | `mockReplay()` plugin with automatic `vite-hmr` exclusion                                           |
+| Vitest (optional peer)     | `>= 1.0.0` (CI-verified: Vitest 3)                              | `mock-replay-harness/vitest` (`setupMockReplay`, `createVitestFixture`, `withMockReplay`, matchers) |
+| Playwright (optional peer) | `@playwright/test >= 1.40.0`                                    | `mock-replay-harness/playwright` (`attachPlaywrightHarness`, `createPlaywrightFixture`)             |
+| Modern Browsers            | ES2022+ (`fetch`, `XMLHttpRequest`, `WebSocket`, `EventSource`) | `mock-replay-harness/browser` bundles cleanly with zero Node.js built-ins                           |
+| TypeScript                 | `>= 5.0` (optional for consumers)                               | Bundled `.d.ts` + `.d.ts.map`; supports `NodeNext`, `Node16`, and `Bundler` resolution              |
 
 ---
 
@@ -667,12 +802,16 @@ src/
 │   ├── session.ts           # Isolated stateful sessions & sequencing cursors
 │   ├── shared.ts            # Shared deep clone, JSON-path, regex & body helpers
 │   ├── store.ts             # Atomic Node.js JSON fixture persistence
+│   ├── strict.ts            # Strict mode violation classification & response validation
 │   ├── logger.ts            # Structured developer logs & startup banner
 │   ├── types.ts             # TypeScript interfaces, type guards & error classes
 │   ├── protocols/           # REST, JSON-RPC 2.0, GraphQL & ProtocolRegistry
 │   └── realtime/            # RealtimeScheduler, RealtimeSessionManager, SSE parser, binary codec
 ├── browser/                 # Browser-safe Fetch, XHR, WebSocket, SSE interceptors & event registry
-├── server/                  # Node.js / Next.js SSR harness
+├── server/                  # Node.js / Next.js SSR harness, node:http/https & pure-Node real-time
+├── testing/                 # Reusable assertions, Vitest matchers, CI detection & parallel isolation
+├── vitest/                  # Vitest integration (`mock-replay-harness/vitest`)
+├── playwright/              # Playwright E2E integration (`mock-replay-harness/playwright`)
 └── vite/                    # Vite dev-server plugin & middleware
 ```
 
@@ -704,4 +843,4 @@ MIT © [Mock & Replay Harness Contributors](./LICENSE)
 
 - Full version history: [`CHANGELOG.md`](./CHANGELOG.md)
 - Latest release summary: [`RELEASE_NOTES.md`](./RELEASE_NOTES.md)
-- Upgrade and backward compatibility guides (v1.x through v4.1.1): [`MIGRATION.md`](./MIGRATION.md)
+- Upgrade and backward compatibility guides (v1.x through v4.1.2): [`MIGRATION.md`](./MIGRATION.md)

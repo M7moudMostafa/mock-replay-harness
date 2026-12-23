@@ -1,0 +1,37 @@
+trigger:
+  - main
+
+pool:
+  vmImage: ubuntu-latest
+
+variables:
+  CI: "true"
+  MOCK_REPLAY_MODE: strict
+  MOCK_REPLAY_SPEED: instant
+
+jobs:
+  - job: VitestOffline
+    displayName: Vitest Strict Offline Tests
+    steps:
+      - task: NodeTool@0
+        inputs:
+          versionSpec: "22.x"
+      - script: npm ci
+        displayName: Install dependencies
+      - script: npx mock-replay-harness validate fixtures/mock-replay-session.json
+        displayName: Validate fixtures
+      - script: npx vitest run --pool=threads
+        displayName: Run Vitest offline suite
+
+  - job: PlaywrightOffline
+    displayName: Playwright Strict Offline E2E
+    steps:
+      - task: NodeTool@0
+        inputs:
+          versionSpec: "22.x"
+      - script: npm ci
+        displayName: Install dependencies
+      - script: npx playwright install --with-deps chromium
+        displayName: Install Chromium
+      - script: npx playwright test --workers=4
+        displayName: Run Playwright E2E offline suite

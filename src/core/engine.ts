@@ -5,7 +5,15 @@ import { RealtimeSessionManager, type RealtimeFilterOptions } from "./realtime/m
 import { createSanitizer, normalizeHeaders } from "./sanitizer.js";
 import { SessionManager, type ReplaySession, type ReplaySessionOptions } from "./session.js";
 import {
+  buildUnusedFixtureViolation,
+  createStrictViolation,
+  getFixtureIdentityKey,
+  validateFixtureResponse
+} from "./strict.js";
+import {
   MockReplayConfigError,
+  MockReplayStrictError,
+  type AssertStrictOptions,
   type CustomProtocolMatcher,
   type DetectedProtocolMatch,
   type EngineStats,
@@ -28,6 +36,7 @@ import {
   type NormalizedSanitizationConfig,
   type NormalizedSequencingConfig,
   type NormalizedStatefulConfig,
+  type NormalizedStrictConfig,
   type PassthroughNotificationMeta,
   type ProtocolMatcher,
   type ProtocolName,
@@ -41,6 +50,9 @@ import {
   type ResponseInput,
   type Sanitizer,
   type SessionHistoryEntry,
+  type StrictViolation,
+  type StrictViolationInput,
+  type UnusedFixturesOptions,
   type UrlPattern
 } from "./types.js";
 
@@ -93,6 +105,7 @@ export class MockReplayEngine {
   readonly onRecord?: (entry: FixtureEntry) => void | Promise<void>;
   readonly onReplay?: (entry: FixtureEntry, meta: HitNotificationMeta) => void;
   readonly onMiss?: (signature: string, request: RequestInput, meta: MissNotificationMeta) => void;
+  readonly onStrictViolation?: (violation: StrictViolation) => void;
   readonly matchFn?: (input: RequestInput) => string;
 
   // Preserved v1 properties for backward compatibility
@@ -109,6 +122,7 @@ export class MockReplayEngine {
   readonly sequencingConfig: NormalizedSequencingConfig;
   readonly statefulConfig: NormalizedStatefulConfig;
   readonly sanitizationConfig: NormalizedSanitizationConfig;
+  readonly strictConfig: NormalizedStrictConfig;
 
   readonly logger: Logger;
   readonly matcher: RequestMatcher;
@@ -120,6 +134,8 @@ export class MockReplayEngine {
   stats: EngineStats;
   readonly fixtureBuckets = new Map<string, FixtureEntry[]>();
   private readonly _sessionHandles = new Map<string, InternalSessionHandle>();
+  private _strictViolations: StrictViolation[] = [];
+  private readonly _usedFixtureKeys = new Set<string>();
 
   constructor(options: MockReplayEngineOptions = {}) {
     const config = normalizeConfig(options);
@@ -133,6 +149,7 @@ export class MockReplayEngine {
     this.onRecord = config.onRecord;
     this.onReplay = config.onReplay;
     this.onMiss = config.onMiss;
+    this.onStrictViolation = config.onStrictViolation;
     this.matchFn = config.matchFn;
 
     this.ignoreFields = config.matching.ignoreBodyFields;
@@ -147,6 +164,7 @@ export class MockReplayEngine {
     this.sequencingConfig = config.sequencing;
     this.statefulConfig = config.stateful;
     this.sanitizationConfig = config.sanitization;
+    this.strictConfig = config.strict;
 
     this.logger = createLogger(config.logging);
 
@@ -264,6 +282,10 @@ export class MockReplayEngine {
 
   isReplayOnlyMode(): boolean {
     return this.mode === "replay" || this.mode === "strict";
+  }
+
+  isStrictMode(): boolean {
+    return this.mode === "strict" || (this.mode === "replay" && this.strictConfig.enabled);
   }
 
   isPassthroughMode(): boolean {
@@ -436,7 +458,14 @@ export class MockReplayEngine {
     const candidates = this._getCandidates(signature, sessionId, scenario);
     const cursorKey = scenario && scenario !== "default" ? `${signature}@@${scenario}` : signature;
 
-    const resolution = session.resolveMatch(cursorKey, candidates, input, this.sequencingConfig);
+    const effectiveSequencing =
+      this.isStrictMode() &&
+      this.strictConfig.failOnSequenceExhausted &&
+      this.sequencingConfig.onExhausted !== "error"
+        ? { ...this.sequencingConfig, onExhausted: "error" as const }
+        : this.sequencingConfig;
+
+    const resolution = session.resolveMatch(cursorKey, candidates, input, effectiveSequencing);
 
     if (resolution.entry) {
       const adaptedEntry =
@@ -540,6 +569,7 @@ export class MockReplayEngine {
 
   notifyHit(entry: FixtureEntry, meta: HitNotificationMeta = {}): void {
     this.stats.hits += 1;
+    this._usedFixtureKeys.add(getFixtureIdentityKey(entry));
     const session = this.sessions.getOrCreateSession(meta.sessionId);
     session.recordHit(entry, meta);
     this.logger.replay(
@@ -752,6 +782,69 @@ export class MockReplayEngine {
 
   clearFixtures(): void {
     this.fixtureBuckets.clear();
+    this._usedFixtureKeys.clear();
+  }
+
+  // Strict mode enforcement & verification API
+  validateStrictMatch(
+    request: RequestInput,
+    entry: FixtureEntry,
+    context: FindMatchOptions = {}
+  ): StrictViolation | null {
+    const sessionId = this.resolveSessionId(request, context.sessionId);
+    const scenario = this.resolveScenario(request, context.scenario);
+    return validateFixtureResponse(request, entry, this.strictConfig, { sessionId, scenario });
+  }
+
+  recordStrictViolation(input: StrictViolationInput): StrictViolation {
+    const violation = createStrictViolation(input);
+    this._strictViolations.push(violation);
+    this.logger.error(`[STRICT:${violation.kind}] ${violation.message}`);
+    if (this.onStrictViolation) {
+      this.onStrictViolation(violation);
+    }
+    return violation;
+  }
+
+  getStrictViolations(): StrictViolation[] {
+    return this._strictViolations.map((v) => ({ ...v }));
+  }
+
+  clearStrictViolations(): void {
+    this._strictViolations = [];
+  }
+
+  getUnusedFixtures(options: UnusedFixturesOptions = {}): FixtureEntry[] {
+    const targetScenario = options.allScenarios
+      ? undefined
+      : options.scenario !== undefined
+        ? options.scenario
+        : this.activeScenario === "default"
+          ? null
+          : this.activeScenario;
+
+    const candidates = this.getFixtures({
+      ...(options.sessionId !== undefined ? { sessionId: options.sessionId } : {}),
+      ...(targetScenario !== undefined ? { scenario: targetScenario } : {})
+    });
+
+    return candidates.filter((entry) => !this._usedFixtureKeys.has(getFixtureIdentityKey(entry)));
+  }
+
+  assertStrict(options: AssertStrictOptions = {}): void {
+    const violations: StrictViolation[] = this.getStrictViolations();
+    const checkUnused = options.failOnUnusedFixtures ?? this.strictConfig.failOnUnusedFixtures;
+    if (checkUnused) {
+      const unused = this.getUnusedFixtures({
+        scenario: options.scenario
+      });
+      for (const entry of unused) {
+        violations.push(buildUnusedFixtureViolation(entry));
+      }
+    }
+    if (violations.length > 0) {
+      throw new MockReplayStrictError(violations);
+    }
   }
 
   // Session management API
@@ -842,6 +935,8 @@ export class MockReplayEngine {
 
   resetStats(): void {
     this.stats = { hits: 0, misses: 0, recorded: 0, passthrough: 0 };
+    this._strictViolations = [];
+    this._usedFixtureKeys.clear();
     this.realtime.resetStats();
   }
 }

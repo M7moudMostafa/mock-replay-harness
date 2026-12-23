@@ -1,0 +1,64 @@
+name: Deterministic Offline Tests (Vitest & Playwright)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: offline-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CI: "true"
+  MOCK_REPLAY_MODE: strict
+  MOCK_REPLAY_SPEED: instant
+
+jobs:
+  vitest:
+    name: Vitest Unit & Integration (Node ${{ matrix.node }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [18, 20, 22]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+
+      - run: npm ci
+
+      - name: Validate committed fixtures
+        run: npx mock-replay-harness validate fixtures/mock-replay-session.json
+
+      - name: Run parallel offline Vitest suite in strict mode
+        run: npx vitest run --pool=threads
+
+  playwright-e2e:
+    name: Playwright Offline E2E (Shard ${{ matrix.shard }}/4)
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Install Playwright browsers
+        run: npx playwright install --with-deps chromium
+
+      - name: Run sharded Playwright E2E tests offline in strict mode
+        run: npx playwright test --workers=2 --shard=${{ matrix.shard }}/4

@@ -17,6 +17,7 @@ import {
   type NormalizedSanitizationConfig,
   type NormalizedSequencingConfig,
   type NormalizedStatefulConfig,
+  type NormalizedStrictConfig,
   type RealtimeTimingMode,
   type UrlPattern
 } from "./types.js";
@@ -873,6 +874,67 @@ export function normalizeSanitizationConfig(
 }
 
 /**
+ * Normalizes and validates strict mode configuration.
+ */
+export function normalizeStrictConfig(
+  options: MockReplayEngineOptions = {},
+  resolvedMode?: MockReplayMode
+): NormalizedStrictConfig {
+  if (options.strict !== undefined && typeof options.strict !== "boolean") {
+    assertPlainObjectOrUndefined(options.strict, "strict");
+  }
+
+  const raw =
+    typeof options.strict === "boolean"
+      ? { enabled: options.strict }
+      : isPlainObject(options.strict)
+        ? (options.strict as MockReplayEngineOptions["strict"] & Record<string, unknown>)
+        : undefined;
+
+  const enabled = raw ? (raw.enabled ?? true) : resolvedMode === "strict";
+  assertBoolean(enabled, "strict.enabled");
+
+  const failOnMissing = raw?.failOnMissing ?? true;
+  assertBoolean(failOnMissing, "strict.failOnMissing");
+
+  const failOnSequenceExhausted = raw?.failOnSequenceExhausted ?? true;
+  assertBoolean(failOnSequenceExhausted, "strict.failOnSequenceExhausted");
+
+  const failOnRealtimeMiss = raw?.failOnRealtimeMiss ?? true;
+  assertBoolean(failOnRealtimeMiss, "strict.failOnRealtimeMiss");
+
+  const blockPassthrough = raw?.blockPassthrough ?? false;
+  assertBoolean(blockPassthrough, "strict.blockPassthrough");
+
+  const failOnUnusedFixtures = raw?.failOnUnusedFixtures ?? false;
+  assertBoolean(failOnUnusedFixtures, "strict.failOnUnusedFixtures");
+
+  const validateResponses = raw?.validateResponses ?? true;
+  assertBoolean(validateResponses, "strict.validateResponses");
+
+  const throwOnRealtimeMiss = raw?.throwOnRealtimeMiss ?? true;
+  assertBoolean(throwOnRealtimeMiss, "strict.throwOnRealtimeMiss");
+
+  assertOptionalFunction(raw?.validateMatch, "strict.validateMatch");
+  const validateMatch =
+    raw && typeof raw.validateMatch === "function"
+      ? (raw.validateMatch as NormalizedStrictConfig["validateMatch"])
+      : undefined;
+
+  return {
+    enabled,
+    failOnMissing,
+    failOnSequenceExhausted,
+    failOnRealtimeMiss,
+    blockPassthrough,
+    failOnUnusedFixtures,
+    validateResponses,
+    throwOnRealtimeMiss,
+    validateMatch
+  };
+}
+
+/**
  * Normalizes and validates the full engine configuration.
  */
 export function normalizeConfig(options: MockReplayEngineOptions = {}): NormalizedEngineConfig {
@@ -881,7 +943,9 @@ export function normalizeConfig(options: MockReplayEngineOptions = {}): Normaliz
     throw new MockReplayConfigError("Options must be a plain object.");
   }
 
-  const mode = options.mode ?? "replay";
+  const strictRequested =
+    options.strict === true || (isPlainObject(options.strict) && options.strict.enabled !== false);
+  const mode = options.mode ?? (strictRequested ? "strict" : "replay");
   if (typeof mode !== "string" || !VALID_MODES.includes(mode)) {
     throw new MockReplayConfigError(
       `"mode" must be one of: ${VALID_MODES.join(", ")}. Received "${formatUnknownValue(mode)}".`,
@@ -919,13 +983,21 @@ export function normalizeConfig(options: MockReplayEngineOptions = {}): Normaliz
   assertOptionalFunction(options.onRecord, "onRecord");
   assertOptionalFunction(options.onReplay, "onReplay");
   assertOptionalFunction(options.onMiss, "onMiss");
+  assertOptionalFunction(options.onStrictViolation, "onStrictViolation");
   assertOptionalFunction(options.matchFn, "matchFn");
 
   const matching = normalizeMatchingConfig(options);
   const protocols = normalizeProtocolsConfig(options);
   const realtime = normalizeRealtimeConfig(options);
   const logging = normalizeLoggingConfig(options);
-  const sequencing = normalizeSequencingConfig(options);
+  const strict = normalizeStrictConfig(options, mode);
+  const rawSequencing = normalizeSequencingConfig(options);
+  const sequencing: NormalizedSequencingConfig =
+    mode === "strict" &&
+    strict.failOnSequenceExhausted &&
+    options.sequencing?.onExhausted === undefined
+      ? { ...rawSequencing, onExhausted: "error" }
+      : rawSequencing;
   const stateful = normalizeStatefulConfig(options);
   const sanitization = normalizeSanitizationConfig(options);
 
@@ -940,6 +1012,7 @@ export function normalizeConfig(options: MockReplayEngineOptions = {}): Normaliz
     onRecord: options.onRecord,
     onReplay: options.onReplay,
     onMiss: options.onMiss,
+    onStrictViolation: options.onStrictViolation,
     matchFn: options.matchFn,
     fixtures: options.fixtures,
     realtimeSessions: options.realtimeSessions,
@@ -949,6 +1022,7 @@ export function normalizeConfig(options: MockReplayEngineOptions = {}): Normaliz
     logging,
     sequencing,
     stateful,
-    sanitization
+    sanitization,
+    strict
   };
 }
