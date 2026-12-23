@@ -7,6 +7,9 @@ import type { RealtimeFilterOptions } from "../core/realtime/manager.js";
 import type { ReplaySessionOptions } from "../core/session.js";
 import type {
   AssertStrictOptions,
+  ChaosScenario,
+  ChaosScenarioInput,
+  ChaosStats,
   CustomProtocolMatcher,
   DetectedProtocolMatch,
   EngineStats,
@@ -16,6 +19,9 @@ import type {
   InstallHarnessOptions,
   MissDiagnostics,
   MockReplayMode,
+  NetworkProfileConfig,
+  NetworkProfileName,
+  NormalizedNetworkProfile,
   ProtocolMatcher,
   ProtocolName,
   RealtimeConnectionHandle,
@@ -28,6 +34,7 @@ import type {
   StrictViolation,
   UnusedFixturesOptions
 } from "../core/types.js";
+import { installDevToolsBridge, type BrowserDevToolsBridgeHandle } from "./devtools.js";
 import { getGlobalTarget } from "./events.js";
 import { installFetchHarness } from "./fetch.js";
 import { installSSEHarness } from "./sse.js";
@@ -82,6 +89,21 @@ export interface BrowserHarnessController {
   clearStrictViolations(): void;
   getUnusedFixtures(opts?: UnusedFixturesOptions): FixtureEntry[];
   assertStrict(opts?: AssertStrictOptions): void;
+  // v4.2.0 Chaos Engineering & DevTools controls
+  readonly devtoolsBridge: BrowserDevToolsBridgeHandle | null;
+  enableChaos(): void;
+  disableChaos(): void;
+  isChaosEnabled(): boolean;
+  setNetworkProfile(profile: NetworkProfileName | NetworkProfileConfig): NormalizedNetworkProfile;
+  getNetworkProfile(): NormalizedNetworkProfile;
+  addChaosScenario(input: ChaosScenarioInput): ChaosScenario;
+  removeChaosScenario(idOrName: string): boolean;
+  listChaosScenarios(): ChaosScenario[];
+  activateChaosScenario(idOrName: string): boolean;
+  deactivateChaosScenario(idOrName: string): boolean;
+  setChaosSeed(seed: number | string | null): void;
+  resetChaos(): void;
+  getChaosStats(): ChaosStats;
 }
 
 /**
@@ -120,10 +142,22 @@ export function installHarness(
     cleanups.push(installSSEHarness(engine));
   }
 
+  let devtoolsBridge: BrowserDevToolsBridgeHandle | null = null;
+  if (engine.devtoolsConfig.enabled) {
+    devtoolsBridge = installDevToolsBridge(engine, {
+      allowPersistentSaves: engine.devtoolsConfig.allowPersistentSaves,
+      authToken: engine.devtoolsConfig.authToken
+    });
+    cleanups.push(() => {
+      devtoolsBridge?.uninstall();
+    });
+  }
+
   let uninstalled = false;
 
   return {
     engine,
+    devtoolsBridge,
     uninstall(): void {
       if (uninstalled) return;
       uninstalled = true;
@@ -176,10 +210,29 @@ export function installHarness(
     getStrictViolations: () => engine.getStrictViolations(),
     clearStrictViolations: () => engine.clearStrictViolations(),
     getUnusedFixtures: (opts) => engine.getUnusedFixtures(opts),
-    assertStrict: (opts) => engine.assertStrict(opts)
+    assertStrict: (opts) => engine.assertStrict(opts),
+    // v4.2.0 Chaos Engineering controls
+    enableChaos: () => engine.enableChaos(),
+    disableChaos: () => engine.disableChaos(),
+    isChaosEnabled: () => engine.isChaosEnabled(),
+    setNetworkProfile: (profile) => engine.setNetworkProfile(profile),
+    getNetworkProfile: () => engine.getNetworkProfile(),
+    addChaosScenario: (input) => engine.addChaosScenario(input),
+    removeChaosScenario: (idOrName) => engine.removeChaosScenario(idOrName),
+    listChaosScenarios: () => engine.listChaosScenarios(),
+    activateChaosScenario: (idOrName) => engine.activateChaosScenario(idOrName),
+    deactivateChaosScenario: (idOrName) => engine.deactivateChaosScenario(idOrName),
+    setChaosSeed: (seed) => engine.setChaosSeed(seed),
+    resetChaos: () => engine.resetChaos(),
+    getChaosStats: () => engine.getChaosStats()
   };
 }
 
+export {
+  installDevToolsBridge,
+  type BrowserDevToolsBridgeHandle,
+  type BrowserDevToolsBridgeOptions
+} from "./devtools.js";
 export { installFetchHarness } from "./fetch.js";
 export { installSSEHarness } from "./sse.js";
 export { installWebSocketHarness } from "./websocket.js";
@@ -273,6 +326,52 @@ export {
   validateFixtureResponse
 } from "../core/strict.js";
 export {
+  ChaosEngine,
+  DEFAULT_HTTP_ERROR_STATUS_TEXT,
+  NETWORK_PROFILES,
+  NETWORK_PROFILE_NAMES,
+  SeededRandom,
+  VALID_CHAOS_FAULT_TYPES,
+  VALID_MALFORMED_TYPES,
+  VALID_NETWORK_FAILURE_TYPES,
+  applyMalformedRealtimeEvent,
+  applyMalformedResponse,
+  computeSimulatedDelayMs,
+  estimatePayloadBytes,
+  hashSeed,
+  normalizeChaosConfig,
+  resolveNetworkProfile,
+  type ChaosHttpDecision,
+  type ChaosRealtimeDecision
+} from "../core/chaos/index.js";
+export {
+  ActivityMonitor,
+  DEVTOOLS_ACTIONS,
+  DEVTOOLS_CHANNEL,
+  DEVTOOLS_PROTOCOL_VERSION,
+  LiveOverrideStore,
+  compareJsonValues,
+  compareRequests,
+  compareResponses,
+  createDevToolsController,
+  isDevToolsMessage,
+  validateDevToolsRequest,
+  type ActivityFilterOptions,
+  type ActivityListener,
+  type DevToolsAction,
+  type DevToolsController,
+  type DevToolsControllerOptions,
+  type DevToolsEventMessage,
+  type DevToolsEventName,
+  type DevToolsRecordingItem,
+  type DevToolsRequestMessage,
+  type DevToolsResponseMessage,
+  type DevToolsStatusSnapshot,
+  type DevToolsStoreAdapter,
+  type ResponseOverridePatch
+} from "../core/devtools/index.js";
+export {
+  MockReplayChaosError,
   MockReplayConfigError,
   MockReplayFixtureError,
   MockReplayMissError,
@@ -283,13 +382,28 @@ export {
   isRealtimeSessionRecord
 } from "../core/types.js";
 export type {
+  ActivityEvent,
+  ActivityEventKind,
   AssertStrictOptions,
   BuiltInProtocolName,
+  ChaosErrorDetails,
+  ChaosEvent,
+  ChaosFaultType,
+  ChaosHttpErrorConfig,
+  ChaosLatencyConfig,
+  ChaosMalformedConfig,
+  ChaosOptions,
+  ChaosScenario,
+  ChaosScenarioInput,
+  ChaosStats,
   CompiledRegexRule,
   CustomProtocolMatcher,
   CustomProtocolMatcherFn,
   CustomProtocolMatcherObject,
   DetectedProtocolMatch,
+  DevToolsOptions,
+  DiffEntry,
+  DiffReport,
   EngineStats,
   ExhaustionStrategy,
   FallbackResponseInput,
@@ -309,10 +423,12 @@ export type {
   JsonPathToken,
   JsonPathWildcardToken,
   JsonRpcProtocolOptions,
+  LiveResponseOverride,
   LogLevel,
   LogWriter,
   Logger,
   LoggingOptions,
+  MalformedResponseType,
   MatchResult,
   MatchingOptions,
   MatchingPattern,
@@ -326,9 +442,15 @@ export type {
   MissNotificationMeta,
   MockReplayEngineOptions,
   MockReplayMode,
+  NetworkFailureType,
+  NetworkProfileConfig,
+  NetworkProfileName,
+  NormalizedChaosConfig,
+  NormalizedDevToolsConfig,
   NormalizedEngineConfig,
   NormalizedLoggingConfig,
   NormalizedMatchingConfig,
+  NormalizedNetworkProfile,
   NormalizedProtocolsConfig,
   NormalizedRealtimeConfig,
   NormalizedRequest,
@@ -392,6 +514,7 @@ export type {
 export {
   VALID_MODES,
   normalizeConfig,
+  normalizeDevToolsConfig,
   normalizeStrictConfig,
   resolveMode
 } from "../core/config.js";

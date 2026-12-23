@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { runChaosEngineeringExample } from "../examples/chaos-engineering/run-example.mjs";
 import { runCustomMatchersExample } from "../examples/custom-matchers/run-example.mjs";
 import { runMultiProtocolExample } from "../examples/multi-protocol-and-realtime/run-example.mjs";
 import { runPlaywrightE2EExample } from "../examples/playwright-e2e/run-example.mjs";
@@ -33,5 +34,14 @@ describe("Runnable Examples Verification", () => {
     const result = await runPlaywrightE2EExample();
     expect(result.checkoutBody).toEqual({ orderId: "ord-42", confirmed: true });
     expect(result.sseBody).toContain("event: receipt");
+  });
+
+  it("executes examples/chaos-engineering/run-example.mjs cleanly", async () => {
+    const result = await runChaosEngineeringExample();
+    expect(result.outageStatuses).toEqual([503, 503, 200]);
+    expect(result.recoveredBody.orderId).toBe("ord-100");
+    expect(result.malformedBody.total).toBeUndefined();
+    expect(result.networkFailureCode).toBe("ECONNRESET");
+    expect(result.stats.totalInjected).toBeGreaterThanOrEqual(4);
   });
 });

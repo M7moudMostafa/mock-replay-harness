@@ -5,6 +5,8 @@
  */
 
 import { installFetchHarness } from "../browser/fetch.js";
+import type { ChaosRealtimeDecision } from "../core/chaos/engine.js";
+import { applyMalformedRealtimeEvent } from "../core/chaos/malformed.js";
 import {
   MockReplayEngine,
   type FindMatchOptions,
@@ -26,6 +28,9 @@ import {
 import {
   MockReplayConfigError,
   type AssertStrictOptions,
+  type ChaosScenario,
+  type ChaosScenarioInput,
+  type ChaosStats,
   type CustomProtocolMatcher,
   type DetectedProtocolMatch,
   type EngineStats,
@@ -35,6 +40,9 @@ import {
   type MissDiagnostics,
   type MockReplayEngineOptions,
   type MockReplayMode,
+  type NetworkProfileConfig,
+  type NetworkProfileName,
+  type NormalizedNetworkProfile,
   type ProtocolMatcher,
   type ProtocolName,
   type RealtimeConnectionHandle,
@@ -44,6 +52,7 @@ import {
   type RealtimeSessionRecord,
   type RealtimeSessionsInput,
   type RealtimeStats,
+  type RecordedResponse,
   type ReplaySessionHandle,
   type RequestInput,
   type SessionHistoryEntry,
@@ -266,6 +275,20 @@ export interface PlaywrightHarnessController {
   assertRealtimeReplayed(kind?: RealtimeKind, minCount?: number): void;
   getSummary(): TestHarnessSummary;
   formatSummary(): string;
+  // v4.2.0 Chaos Engineering controls
+  enableChaos(): void;
+  disableChaos(): void;
+  isChaosEnabled(): boolean;
+  setNetworkProfile(profile: NetworkProfileName | NetworkProfileConfig): NormalizedNetworkProfile;
+  getNetworkProfile(): NormalizedNetworkProfile;
+  addChaosScenario(input: ChaosScenarioInput): ChaosScenario;
+  removeChaosScenario(idOrName: string): boolean;
+  listChaosScenarios(): ChaosScenario[];
+  activateChaosScenario(idOrName: string): boolean;
+  deactivateChaosScenario(idOrName: string): boolean;
+  setChaosSeed(seed: number | string | null): void;
+  resetChaos(): void;
+  getChaosStats(): ChaosStats;
 }
 
 function escapeJsonForScript(value: unknown): string {
@@ -296,42 +319,74 @@ export function createPlaywrightInitScript(options: {
   );
 }
 
-function buildFulfillPayload(entry: FixtureEntry): PlaywrightFulfillOptions {
-  const status = entry.response.status || 200;
+function buildFulfillPayloadFromResponse(
+  response: RecordedResponse,
+  includeHitHeader = true,
+  preserveInvalidHeaders = false
+): PlaywrightFulfillOptions {
+  const status = response.status || 200;
   const headers: Record<string, string> = {};
-  for (const [k, v] of Object.entries(entry.response.headers)) {
-    if (!STRIPPED_FULFILL_HEADERS.has(k.toLowerCase())) {
+  for (const [k, v] of Object.entries(response.headers)) {
+    if (preserveInvalidHeaders || !STRIPPED_FULFILL_HEADERS.has(k.toLowerCase())) {
       headers[k.toLowerCase()] = v;
     }
   }
-  headers["x-mock-replay-harness"] = "hit";
+  if (includeHitHeader) {
+    headers["x-mock-replay-harness"] = "hit";
+  }
 
   if (NULL_BODY_STATUSES.has(status)) {
     return { status, headers, body: "" };
   }
 
-  const rawBody = entry.response.body;
+  const rawBody = response.body;
   let body: string;
   if (rawBody === null || rawBody === undefined) {
     body = "";
   } else if (typeof rawBody === "string") {
     body = rawBody;
     if (!headers["content-type"]) {
-      headers["content-type"] = entry.response.contentType || "text/plain; charset=utf-8";
+      headers["content-type"] = response.contentType || "text/plain; charset=utf-8";
     }
   } else {
     body = JSON.stringify(rawBody);
     if (!headers["content-type"]) {
-      headers["content-type"] = entry.response.contentType || "application/json";
+      headers["content-type"] = response.contentType || "application/json";
     }
   }
 
   return { status, headers, body };
 }
 
-function serializeSSESessionBody(session: RealtimeSessionRecord): string {
+function mapFailureCodeToPlaywrightAbort(failureCode?: string): string {
+  switch (failureCode) {
+    case "ECONNRESET":
+      return "connectionreset";
+    case "ETIMEDOUT":
+      return "timedout";
+    case "ENOTFOUND":
+      return "namenotresolved";
+    case "ERR_INTERNET_DISCONNECTED":
+      return "internetdisconnected";
+    case "ABORT_ERR":
+      return "aborted";
+    default:
+      return "failed";
+  }
+}
+
+function serializeSSESessionBody(
+  session: RealtimeSessionRecord,
+  chaosDecision?: ChaosRealtimeDecision
+): string {
   const chunks: string[] = [];
-  for (const ev of session.events) {
+  for (const rawEvent of session.events) {
+    const ev =
+      chaosDecision?.applied &&
+      chaosDecision.malformed &&
+      (rawEvent.type === "event" || rawEvent.type === "message")
+        ? applyMalformedRealtimeEvent(rawEvent, chaosDecision.malformed)
+        : rawEvent;
     if (ev.type === "event" || ev.type === "message") {
       chunks.push(
         formatSSEEvent({
@@ -540,6 +595,17 @@ export async function attachPlaywrightHarness(
       (headers.accept || "").toLowerCase().includes("text/event-stream");
 
     if (isSseRequest) {
+      const sseChaos = engine.evaluateRealtimeChaos("sse", url);
+      if (sseChaos.applied) {
+        if (sseChaos.delayMs > 0) {
+          await sleepTracked(sseChaos.delayMs, activeTimers);
+        }
+        if (sseChaos.networkError) {
+          await route.abort(mapFailureCodeToPlaywrightAbort(sseChaos.networkError.failureCode));
+          return;
+        }
+      }
+
       if (!engine.realtime.shouldIntercept("sse", url)) {
         if (engine.isStrictMode() && engine.strictConfig.blockPassthrough) {
           engine.recordStrictViolation(
@@ -561,7 +627,7 @@ export async function attachPlaywrightHarness(
       if (activeMode === "replay" || activeMode === "strict" || activeMode === "auto") {
         const sseMatch = engine.realtime.findMatch("sse", url);
         if (sseMatch.session) {
-          const sseBody = serializeSSESessionBody(sseMatch.session);
+          const sseBody = serializeSSESessionBody(sseMatch.session, sseChaos);
           await route.fulfill({
             status: 200,
             headers: {
@@ -628,6 +694,23 @@ export async function attachPlaywrightHarness(
       return;
     }
 
+    const chaosDecision = engine.evaluateHttpChaos(reqDetails);
+    if (chaosDecision.applied) {
+      if (chaosDecision.requestDelayMs > 0) {
+        await sleepTracked(chaosDecision.requestDelayMs, activeTimers);
+      }
+      if (chaosDecision.networkError) {
+        await route.abort(mapFailureCodeToPlaywrightAbort(chaosDecision.networkError.failureCode));
+        return;
+      }
+      if (chaosDecision.httpErrorResponse) {
+        await route.fulfill(
+          buildFulfillPayloadFromResponse(chaosDecision.httpErrorResponse, false)
+        );
+        return;
+      }
+    }
+
     if (engine.isPassthroughMode()) {
       engine.notifyPassthrough({ method, url });
       await route.continue();
@@ -679,10 +762,32 @@ export async function attachPlaywrightHarness(
           method,
           url
         });
-        if (engine.replayDelayMs > 0) {
-          await sleepTracked(engine.replayDelayMs, activeTimers);
+
+        let finalResponse = entry.response;
+        let totalDelayMs = engine.replayDelayMs;
+        if (chaosDecision.applied) {
+          const afterChaos = engine.chaos.applyHttpResponseChaos(entry.response, chaosDecision);
+          finalResponse = afterChaos.response;
+          totalDelayMs += afterChaos.extraDelayMs;
+          if (afterChaos.timedOut) {
+            if (totalDelayMs > 0) {
+              await sleepTracked(totalDelayMs, activeTimers);
+            }
+            await route.abort("timedout");
+            return;
+          }
         }
-        await route.fulfill(buildFulfillPayload(entry));
+
+        if (totalDelayMs > 0) {
+          await sleepTracked(totalDelayMs, activeTimers);
+        }
+        await route.fulfill(
+          buildFulfillPayloadFromResponse(
+            finalResponse,
+            true,
+            chaosDecision.malformed?.type === "invalid-headers"
+          )
+        );
         return;
       }
 
@@ -740,17 +845,36 @@ export async function attachPlaywrightHarness(
       }
     }
 
-    await engine.record(
-      reqDetails,
-      {
-        status,
-        statusText,
-        headers: responseHeaders,
-        body: responseBody,
-        contentType: contentType || undefined
-      },
-      durationMs
-    );
+    const cleanRecorded: RecordedResponse = {
+      status,
+      statusText,
+      headers: responseHeaders,
+      body: responseBody,
+      contentType: contentType || undefined
+    };
+
+    await engine.record(reqDetails, cleanRecorded, durationMs);
+
+    if (chaosDecision.applied) {
+      const afterChaos = engine.chaos.applyHttpResponseChaos(cleanRecorded, chaosDecision);
+      if (afterChaos.extraDelayMs > 0) {
+        await sleepTracked(afterChaos.extraDelayMs, activeTimers);
+      }
+      if (afterChaos.timedOut) {
+        await route.abort("timedout");
+        return;
+      }
+      if (chaosDecision.malformed) {
+        await route.fulfill(
+          buildFulfillPayloadFromResponse(
+            afterChaos.response,
+            false,
+            chaosDecision.malformed.type === "invalid-headers"
+          )
+        );
+        return;
+      }
+    }
 
     await route.fulfill({
       status,
@@ -768,6 +892,15 @@ export async function attachPlaywrightHarness(
   ) {
     await target.routeWebSocket(wsUrlPattern, (wsRoute) => {
       const wsUrl = wsRoute.url();
+      const wsChaos = engine.evaluateRealtimeChaos("websocket", wsUrl);
+
+      if (wsChaos.applied && wsChaos.networkError) {
+        void wsRoute.close({
+          code: wsChaos.closeCode,
+          reason: wsChaos.closeReason
+        });
+        return;
+      }
 
       if (!engine.realtime.shouldIntercept("websocket", wsUrl)) {
         if (engine.isStrictMode() && engine.strictConfig.blockPassthrough) {
@@ -804,7 +937,13 @@ export async function attachPlaywrightHarness(
             speed: rtCfg.speed,
             maxDelayMs: rtCfg.maxDelayMs,
             syncOutgoing: rtCfg.websocket.syncOutgoing,
-            onEvent: (ev) => {
+            onEvent: (rawEvent) => {
+              const ev =
+                wsChaos.applied &&
+                wsChaos.malformed &&
+                (rawEvent.type === "message" || rawEvent.type === "event")
+                  ? applyMalformedRealtimeEvent(rawEvent, wsChaos.malformed)
+                  : rawEvent;
               if (ev.type === "message") {
                 if (ev.dataType === "binary") {
                   wsRoute.send(decodeBase64ToBytes(ev.data || ""));
@@ -844,7 +983,15 @@ export async function attachPlaywrightHarness(
           });
 
           engine.realtime.registerConnection(handle);
-          scheduler.start();
+          if (wsChaos.applied && wsChaos.delayMs > 0) {
+            const timer = setTimeout(() => {
+              activeTimers.delete(timer);
+              scheduler.start();
+            }, wsChaos.delayMs);
+            activeTimers.add(timer);
+          } else {
+            scheduler.start();
+          }
           return;
         }
 
@@ -1085,7 +1232,21 @@ export async function attachPlaywrightHarness(
     assertAllFixturesUsed: (opts) => assertAllFixturesUsed(engine, opts),
     assertRealtimeReplayed: (kind, minCount) => assertRealtimeReplayed(engine, kind, minCount),
     getSummary: () => getTestSummary(engine),
-    formatSummary: () => formatTestSummary(getTestSummary(engine))
+    formatSummary: () => formatTestSummary(getTestSummary(engine)),
+    // v4.2.0 Chaos Engineering controls
+    enableChaos: () => engine.enableChaos(),
+    disableChaos: () => engine.disableChaos(),
+    isChaosEnabled: () => engine.isChaosEnabled(),
+    setNetworkProfile: (profile) => engine.setNetworkProfile(profile),
+    getNetworkProfile: () => engine.getNetworkProfile(),
+    addChaosScenario: (input) => engine.addChaosScenario(input),
+    removeChaosScenario: (idOrName) => engine.removeChaosScenario(idOrName),
+    listChaosScenarios: () => engine.listChaosScenarios(),
+    activateChaosScenario: (idOrName) => engine.activateChaosScenario(idOrName),
+    deactivateChaosScenario: (idOrName) => engine.deactivateChaosScenario(idOrName),
+    setChaosSeed: (seed) => engine.setChaosSeed(seed),
+    resetChaos: () => engine.resetChaos(),
+    getChaosStats: () => engine.getChaosStats()
   };
 
   return controller;

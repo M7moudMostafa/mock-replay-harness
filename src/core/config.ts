@@ -1,14 +1,17 @@
+import { normalizeChaosConfig } from "./chaos/engine.js";
 import { VALID_LOG_LEVELS } from "./logger.js";
 import { formatUnknownValue, isPlainObject } from "./shared.js";
 import {
   MockReplayConfigError,
   type CustomProtocolMatcher,
+  type DevToolsOptions,
   type ExhaustionStrategy,
   type GraphQLQueryMatchMode,
   type LogLevel,
   type MatchingRule,
   type MockReplayEngineOptions,
   type MockReplayMode,
+  type NormalizedDevToolsConfig,
   type NormalizedEngineConfig,
   type NormalizedLoggingConfig,
   type NormalizedMatchingConfig,
@@ -935,6 +938,51 @@ export function normalizeStrictConfig(
 }
 
 /**
+ * Normalizes and validates DevTools configuration.
+ */
+export function normalizeDevToolsConfig(
+  options: MockReplayEngineOptions = {}
+): NormalizedDevToolsConfig {
+  const raw = options.devtools;
+  if (raw !== undefined && typeof raw !== "boolean" && !isPlainObject(raw)) {
+    throw new MockReplayConfigError(`"devtools" must be a boolean or plain object.`, "devtools");
+  }
+
+  const obj: DevToolsOptions =
+    typeof raw === "boolean" ? { enabled: raw } : isPlainObject(raw) ? raw : {};
+
+  const enabled = obj.enabled ?? false;
+  assertBoolean(enabled, "devtools.enabled");
+
+  const maxActivityEntries = obj.maxActivityEntries ?? 500;
+  if (
+    typeof maxActivityEntries !== "number" ||
+    !Number.isInteger(maxActivityEntries) ||
+    maxActivityEntries <= 0
+  ) {
+    throw new MockReplayConfigError(
+      `"devtools.maxActivityEntries" must be a positive integer.`,
+      "devtools.maxActivityEntries"
+    );
+  }
+
+  const allowPersistentSaves = obj.allowPersistentSaves ?? false;
+  assertBoolean(allowPersistentSaves, "devtools.allowPersistentSaves");
+
+  const authToken = obj.authToken;
+  if (authToken !== undefined && typeof authToken !== "string") {
+    throw new MockReplayConfigError(`"devtools.authToken" must be a string.`, "devtools.authToken");
+  }
+
+  return {
+    enabled,
+    maxActivityEntries,
+    allowPersistentSaves,
+    ...(authToken !== undefined ? { authToken } : {})
+  };
+}
+
+/**
  * Normalizes and validates the full engine configuration.
  */
 export function normalizeConfig(options: MockReplayEngineOptions = {}): NormalizedEngineConfig {
@@ -1000,6 +1048,8 @@ export function normalizeConfig(options: MockReplayEngineOptions = {}): Normaliz
       : rawSequencing;
   const stateful = normalizeStatefulConfig(options);
   const sanitization = normalizeSanitizationConfig(options);
+  const chaos = normalizeChaosConfig(options);
+  const devtools = normalizeDevToolsConfig(options);
 
   return {
     mode,
@@ -1023,6 +1073,8 @@ export function normalizeConfig(options: MockReplayEngineOptions = {}): Normaliz
     sequencing,
     stateful,
     sanitization,
-    strict
+    strict,
+    chaos,
+    devtools
   };
 }

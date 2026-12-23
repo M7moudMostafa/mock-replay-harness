@@ -131,6 +131,12 @@ export function installWebSocketHarness(
       this._url = urlStr;
       this._requestedProtocols = protocolList;
 
+      const rtChaos = engine.evaluateRealtimeChaos("websocket", urlStr);
+      if (rtChaos.applied && rtChaos.networkError) {
+        this._deliverChaosFailure(rtChaos.closeCode!, rtChaos.closeReason!);
+        return this;
+      }
+
       const mode = engine.getMode();
       if (mode === "replay" || mode === "strict" || mode === "auto") {
         const match = engine.realtime.findMatch("websocket", urlStr, {
@@ -138,7 +144,24 @@ export function installWebSocketHarness(
         });
 
         if (match.session) {
-          this._startReplay(match.session);
+          const effectiveSession = rtChaos.malformed
+            ? {
+                ...match.session,
+                events: engine.chaos.applyRealtimeMalformedEvents(
+                  match.session.events,
+                  rtChaos.malformed
+                )
+              }
+            : match.session;
+          if (rtChaos.delayMs > 0) {
+            trackTimer(() => {
+              if (!this._closed) {
+                this._startReplay(effectiveSession);
+              }
+            }, rtChaos.delayMs);
+          } else {
+            this._startReplay(effectiveSession);
+          }
           return this;
         }
 
@@ -282,6 +305,30 @@ export function installWebSocketHarness(
         engine.realtime.unregisterConnection(this._handle);
         this._handle = null;
       }
+    }
+
+    private _deliverChaosFailure(code: number, reason: string): void {
+      const handle: RealtimeConnectionHandle = {
+        kind: "websocket",
+        url: this._url,
+        mode: "miss",
+        stop: () => {
+          this._closed = true;
+          this._readyState = HarnessedWebSocket.CLOSED;
+          this._unregister();
+        },
+        close: () => handle.stop()
+      };
+      this._register(handle);
+
+      trackTimer(() => {
+        if (this._closed) return;
+        this._closed = true;
+        this._readyState = HarnessedWebSocket.CLOSED;
+        this._unregister();
+        this.dispatchEvent(createCompatEvent("error"));
+        this.dispatchEvent(createCompatCloseEvent(code, reason, false));
+      }, 0);
     }
 
     private _deliverMiss(): void {

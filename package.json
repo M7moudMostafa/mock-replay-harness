@@ -1,7 +1,7 @@
 {
   "name": "mock-replay-harness",
-  "version": "4.1.2",
-  "description": "Mock & Replay Harness — deterministic, TypeScript-native, multi-protocol (REST, JSON-RPC 2.0, GraphQL) and real-time (WebSocket, SSE) recording and replay engine for offline frontend development and testing.",
+  "version": "4.2.0",
+  "description": "Mock & Replay Harness — deterministic, TypeScript-native recording, replay, Chaos Engineering, DevTools Studio, and Chrome Extension platform for REST, JSON-RPC 2.0, GraphQL, WebSocket, and SSE.",
   "type": "module",
   "main": "./dist/cjs/index.js",
   "module": "./dist/esm/index.js",
@@ -86,6 +86,16 @@
         "default": "./dist/cjs/playwright/index.js"
       }
     },
+    "./devtools": {
+      "import": {
+        "types": "./dist/esm/devtools/index.d.ts",
+        "default": "./dist/esm/devtools/index.js"
+      },
+      "require": {
+        "types": "./dist/cjs/devtools/index.d.ts",
+        "default": "./dist/cjs/devtools/index.js"
+      }
+    },
     "./package.json": "./package.json"
   },
   "files": [
@@ -140,6 +150,12 @@
     "e2e",
     "strict-mode",
     "automated-testing",
+    "chaos-engineering",
+    "network-simulation",
+    "fault-injection",
+    "devtools",
+    "chrome-extension",
+    "resilience-testing",
     "ci-cd",
     "offline",
     "fixtures",
@@ -170,8 +186,8 @@
     "format:check": "prettier --check .",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:unit": "vitest run --exclude tests/vite-integration.test.ts --exclude tests/realtime-integration.test.ts --exclude tests/e2e-multi-protocol.test.ts",
-    "test:integration": "vitest run tests/vite-integration.test.ts tests/realtime-integration.test.ts tests/e2e-multi-protocol.test.ts",
+    "test:unit": "vitest run --exclude tests/vite-integration.test.ts --exclude tests/realtime-integration.test.ts --exclude tests/e2e-multi-protocol.test.ts --exclude tests/devtools-studio.test.ts --exclude tests/e2e-chaos-devtools-workflow.test.ts",
+    "test:integration": "vitest run tests/vite-integration.test.ts tests/realtime-integration.test.ts tests/e2e-multi-protocol.test.ts tests/devtools-studio.test.ts tests/e2e-chaos-devtools-workflow.test.ts",
     "test:coverage": "vitest run --coverage",
     "test:vite-compat": "node scripts/test-vite-compat.mjs",
     "build:check": "node scripts/verify-package.mjs",

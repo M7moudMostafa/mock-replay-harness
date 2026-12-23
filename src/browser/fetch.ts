@@ -3,11 +3,12 @@ import { normalizeHeaders } from "../core/sanitizer.js";
 import { parseStructuredBody } from "../core/shared.js";
 import { buildMissStrictViolation, buildPassthroughBlockedViolation } from "../core/strict.js";
 import {
+  MockReplayChaosError,
   MockReplayMissError,
   MockReplaySequenceExhaustedError,
   MockReplayStrictError,
-  type FixtureEntry,
   type MockReplayEngineOptions,
+  type RecordedResponse,
   type RequestInput
 } from "../core/types.js";
 import { getGlobalTarget } from "./events.js";
@@ -70,24 +71,30 @@ async function extractRequestDetails(
   };
 }
 
-function buildReplayResponse(entry: FixtureEntry): Response {
-  const status = entry.response.status || 200;
-  const statusText = entry.response.statusText || "";
+function buildReplayResponse(
+  recorded: RecordedResponse,
+  includeHitHeader = true,
+  preserveInvalidHeaders = false
+): Response {
+  const status = recorded.status || 200;
+  const statusText = recorded.statusText || "";
   const headers = new Headers();
 
-  for (const [key, value] of Object.entries(entry.response.headers)) {
-    if (!STRIPPED_REPLAY_HEADERS.has(key.toLowerCase())) {
+  for (const [key, value] of Object.entries(recorded.headers)) {
+    if (preserveInvalidHeaders || !STRIPPED_REPLAY_HEADERS.has(key.toLowerCase())) {
       headers.set(key, value);
     }
   }
 
-  headers.set("x-mock-replay-harness", "hit");
+  if (includeHitHeader) {
+    headers.set("x-mock-replay-harness", "hit");
+  }
 
   if (NULL_BODY_STATUSES.has(status)) {
     return new Response(null, { status, statusText, headers });
   }
 
-  const rawBody = entry.response.body;
+  const rawBody = recorded.body;
   let serializedBody: string;
 
   if (rawBody === null || rawBody === undefined) {
@@ -95,12 +102,12 @@ function buildReplayResponse(entry: FixtureEntry): Response {
   } else if (typeof rawBody === "string") {
     serializedBody = rawBody;
     if (!headers.has("content-type")) {
-      headers.set("content-type", entry.response.contentType || "text/plain; charset=utf-8");
+      headers.set("content-type", recorded.contentType || "text/plain; charset=utf-8");
     }
   } else {
     serializedBody = JSON.stringify(rawBody);
     if (!headers.has("content-type")) {
-      headers.set("content-type", entry.response.contentType || "application/json");
+      headers.set("content-type", recorded.contentType || "application/json");
     }
   }
 
@@ -133,12 +140,65 @@ export function installFetchHarness(
     input: RequestInfo | URL,
     init: RequestInit = {}
   ): Promise<Response> {
-    if (engine.isPassthroughMode()) {
+    if (engine.isPassthroughMode() && !engine.chaos.isEnabled()) {
       engine.notifyPassthrough();
       return originalFetch(input, init);
     }
 
     const reqDetails = await extractRequestDetails(input, init);
+    const chaosDecision = engine.evaluateHttpChaos(reqDetails);
+
+    if (chaosDecision.applied) {
+      if (chaosDecision.requestDelayMs > 0) {
+        await sleep(chaosDecision.requestDelayMs, activeTimers);
+      }
+      if (chaosDecision.networkError) {
+        throw chaosDecision.networkError;
+      }
+      if (chaosDecision.httpErrorResponse) {
+        return buildReplayResponse(chaosDecision.httpErrorResponse, false);
+      }
+    }
+
+    if (engine.isPassthroughMode()) {
+      engine.notifyPassthrough({ method: reqDetails.method, url: reqDetails.url });
+      const passRes = await originalFetch(input, init);
+      if (chaosDecision.applied) {
+        const cloned = passRes.clone();
+        const passBody = NULL_BODY_STATUSES.has(cloned.status) ? null : await cloned.text();
+        const liveRecorded: RecordedResponse = {
+          status: cloned.status,
+          statusText: cloned.statusText,
+          headers: normalizeHeaders(cloned.headers),
+          body: parseStructuredBody(passBody) ?? passBody,
+          contentType: cloned.headers.get("content-type") || undefined
+        };
+        const afterChaos = engine.chaos.applyHttpResponseChaos(liveRecorded, chaosDecision);
+        if (afterChaos.extraDelayMs > 0) {
+          await sleep(afterChaos.extraDelayMs, activeTimers);
+        }
+        if (afterChaos.timedOut) {
+          throw new MockReplayChaosError(
+            `Simulated response timeout exceeded for ${reqDetails.method} ${reqDetails.url}`,
+            {
+              faultType: "timeout",
+              failureCode: "ETIMEDOUT",
+              scenarioName: chaosDecision.scenarioName,
+              url: reqDetails.url,
+              method: reqDetails.method
+            }
+          );
+        }
+        if (chaosDecision.malformed) {
+          return buildReplayResponse(
+            afterChaos.response,
+            false,
+            chaosDecision.malformed.type === "invalid-headers"
+          );
+        }
+      }
+      return passRes;
+    }
 
     if (!engine.shouldIntercept(reqDetails.url)) {
       if (engine.isStrictMode() && engine.strictConfig.blockPassthrough) {
@@ -183,10 +243,39 @@ export function installFetchHarness(
           method: reqDetails.method,
           url: reqDetails.url
         });
-        if (engine.replayDelayMs > 0) {
-          await sleep(engine.replayDelayMs, activeTimers);
+
+        let finalResponse = entry.response;
+        let totalDelayMs = engine.replayDelayMs;
+        if (chaosDecision.applied) {
+          const afterChaos = engine.chaos.applyHttpResponseChaos(entry.response, chaosDecision);
+          finalResponse = afterChaos.response;
+          totalDelayMs += afterChaos.extraDelayMs;
+          if (afterChaos.timedOut) {
+            if (totalDelayMs > 0) {
+              await sleep(totalDelayMs, activeTimers);
+            }
+            throw new MockReplayChaosError(
+              `Simulated response timeout exceeded for ${reqDetails.method} ${reqDetails.url}`,
+              {
+                faultType: "timeout",
+                failureCode: "ETIMEDOUT",
+                scenarioName: chaosDecision.scenarioName,
+                url: reqDetails.url,
+                method: reqDetails.method,
+                protocol: matchResult.protocol
+              }
+            );
+          }
         }
-        return buildReplayResponse(entry);
+
+        if (totalDelayMs > 0) {
+          await sleep(totalDelayMs, activeTimers);
+        }
+        return buildReplayResponse(
+          finalResponse,
+          true,
+          chaosDecision.malformed?.type === "invalid-headers"
+        );
       }
 
       if (engine.isReplayOnlyMode()) {
@@ -258,17 +347,41 @@ export function installFetchHarness(
       }
     }
 
-    await engine.record(
-      reqDetails,
-      {
-        status: realResponse.status,
-        statusText: realResponse.statusText,
-        headers: responseHeaders,
-        body: responseBody,
-        contentType: contentType || undefined
-      },
-      durationMs
-    );
+    const cleanRecorded: RecordedResponse = {
+      status: realResponse.status,
+      statusText: realResponse.statusText,
+      headers: responseHeaders,
+      body: responseBody,
+      contentType: contentType || undefined
+    };
+
+    await engine.record(reqDetails, cleanRecorded, durationMs);
+
+    if (chaosDecision.applied) {
+      const afterChaos = engine.chaos.applyHttpResponseChaos(cleanRecorded, chaosDecision);
+      if (afterChaos.extraDelayMs > 0) {
+        await sleep(afterChaos.extraDelayMs, activeTimers);
+      }
+      if (afterChaos.timedOut) {
+        throw new MockReplayChaosError(
+          `Simulated response timeout exceeded for ${reqDetails.method} ${reqDetails.url}`,
+          {
+            faultType: "timeout",
+            failureCode: "ETIMEDOUT",
+            scenarioName: chaosDecision.scenarioName,
+            url: reqDetails.url,
+            method: reqDetails.method
+          }
+        );
+      }
+      if (chaosDecision.malformed) {
+        return buildReplayResponse(
+          afterChaos.response,
+          false,
+          chaosDecision.malformed.type === "invalid-headers"
+        );
+      }
+    }
 
     return realResponse;
   };

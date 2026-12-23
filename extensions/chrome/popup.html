@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Mock &amp; Replay Harness</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <header class="popup-header">
+      <div class="title-row">
+        <span id="status-dot" class="dot"></span>
+        <h1>Mock &amp; Replay Harness</h1>
+      </div>
+      <span id="conn-badge" class="badge badge-neutral">Checking...</span>
+    </header>
+
+    <main class="popup-body">
+      <section class="card">
+        <div class="meta-row">
+          <span class="label">Application</span>
+          <span id="app-name" class="value">—</span>
+        </div>
+        <div class="meta-row">
+          <span class="label">Active Tab</span>
+          <span id="tab-url" class="value truncate">—</span>
+        </div>
+      </section>
+
+      <section id="disconnected-panel" class="card hidden">
+        <p class="muted" id="disconnected-msg">
+          No running Mock &amp; Replay Harness detected on this tab.
+        </p>
+        <p class="hint">
+          Enable DevTools in your app with <code>installHarness({ devtools: true })</code> or
+          <code>installDevToolsBridge(engine)</code>.
+        </p>
+        <button id="retry-btn" type="button" class="btn btn-primary full">Retry Connection</button>
+      </section>
+
+      <div id="connected-panel" class="hidden">
+        <section class="card">
+          <label class="field">
+            <span>Operating Mode</span>
+            <select id="mode-select">
+              <option value="replay">replay</option>
+              <option value="record">record</option>
+              <option value="auto">auto</option>
+              <option value="passthrough">passthrough</option>
+              <option value="strict">strict</option>
+            </select>
+          </label>
+
+          <label class="field">
+            <span>Network Profile</span>
+            <select id="network-select">
+              <option value="online">Online (No Throttling)</option>
+              <option value="fast-4g">Fast 4G</option>
+              <option value="regular-4g">Regular 4G</option>
+              <option value="3g">3G</option>
+              <option value="slow-3g">Slow 3G</option>
+              <option value="offline">Offline</option>
+            </select>
+          </label>
+
+          <label class="toggle-row">
+            <span>Chaos Engine</span>
+            <input id="chaos-master" type="checkbox" />
+          </label>
+        </section>
+
+        <section class="card">
+          <div class="section-head">
+            <h2>Chaos Scenarios</h2>
+            <span id="chaos-count" class="badge badge-info">0</span>
+          </div>
+          <div id="scenario-list" class="scenario-list"></div>
+        </section>
+      </div>
+
+      <section class="card">
+        <label class="field">
+          <span>Standalone DevTools Studio URL</span>
+          <input id="studio-url-input" type="url" value="http://127.0.0.1:4310" />
+        </label>
+        <button id="open-studio-btn" type="button" class="btn btn-primary full">
+          Open DevTools Studio
+        </button>
+      </section>
+
+      <div id="popup-error" class="error-box hidden" role="alert"></div>
+    </main>
+
+    <script src="popup.js"></script>
+  </body>
+</html>

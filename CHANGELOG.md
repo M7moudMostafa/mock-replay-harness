@@ -4,6 +4,40 @@ All notable changes to **Mock & Replay Harness** will be documented in this file
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [4.2.0] - 2026-12-23
+
+**Release Identity:** Chaos Engineering & Visual DevTools Ecosystem (Chaos Engine, Standalone DevTools Studio & Manifest V3 Chrome Extension)
+
+### Added
+
+- **Deterministic Chaos Engineering Engine (`src/core/chaos/`, disabled by default)**:
+  - Added predefined network profiles (`online`, `fast-4g`, `regular-4g`, `3g`, `slow-3g`, `offline`) and custom `NetworkProfileConfig` support with request latency, response latency, symmetric jitter, timeout enforcement, bandwidth throttling (`bandwidthBytesPerSec`), and intermittent connectivity drops.
+  - Added 7 network failure injection modes (`disconnect`, `connection-reset`, `abort`, `timeout`, `intermittent`, `dns-failure`, `random-network`) throwing typed `MockReplayChaosError` (`code: "MOCK_REPLAY_CHAOS_ERROR"`), mapping cleanly to XHR events, WebSocket `1006` closes, SSE errors, Node.js `http` errors, and Playwright `route.abort(...)` codes.
+  - Added configurable HTTP error injection (`400`, `401`, `403`, `404`, `408`, `429`, `500`, `502`, `503`, `504`, or custom status codes) with custom headers, custom response bodies, `probability`, `consecutiveFailures`, and `recoveryAfter` state-machine cycles.
+  - Added 8 malformed response simulation modes (`invalid-json`, `empty`, `truncated`, `missing-fields`, `wrong-types`, `unexpected-structure`, `invalid-headers`, `unexpected-content-type`) compatible with REST, JSON-RPC 2.0, GraphQL, WebSocket, and SSE without mutating stored fixtures.
+  - Added prioritized `ChaosScenario` management (`addChaosScenario`, `removeChaosScenario`, `listChaosScenarios`, `activateChaosScenario`, `deactivateChaosScenario`, `setChaosSeed`, `resetChaos`, `getChaosStats`, URL/method/protocol scoping, `durationMs`, `maxExecutions`) backed by deterministic seeded Mulberry32 + FNV-1a PRNG (`SeededRandom`) for reproducible parallel tests and CI runs.
+  - Integrated Chaos seamlessly across Fetch, XHR, WebSocket, SSE, Node.js `node:http`/`node:https`, Vitest, and Playwright across `record`, `replay`, `auto`, `passthrough`, and `strict` modes.
+- **Core DevTools Subsystems (`src/core/devtools/`, 100% browser-safe)**:
+  - Added structural JSON, HTTP request, and HTTP response diff comparator (`compareJsonValues`, `compareRequests`, `compareResponses`).
+  - Added non-destructive `LiveOverrideStore` allowing runtime response status, header, and body overrides without modifying original recordings unless explicitly committed.
+  - Added bounded, automatically sanitized `ActivityMonitor` capturing replay, record, miss, passthrough, override, strict violation, and chaos events with pub/sub error isolation.
+  - Added versioned, strictly allowlisted DevTools v1 communication protocol (`DEVTOOLS_CHANNEL`, `DEVTOOLS_PROTOCOL_VERSION`, `DEVTOOLS_ACTIONS`, `validateDevToolsRequest`, `createDevToolsController`).
+- **Standalone DevTools Studio (`mock-replay-harness/devtools`, `src/devtools/`, CLI `studio`, Vite `devtools`)**:
+  - Added zero-dependency Node.js HTTP + SSE DevTools Studio server (`startDevToolsStudio`) bound to `127.0.0.1` with cryptographic timing-safe auth token verification, origin validation (`403` on cross-origin), 5 MB payload cap, and strict CSP (`script-src 'self'; style-src 'self'`).
+  - Added responsive 8-view DevTools Studio UI (`renderDevToolsStudioHtml`, `renderDevToolsStudioCss`, `renderDevToolsStudioScript`) covering Dashboard, Recordings Explorer, Request/Response Inspector, Live Response Editor, Chaos Scenario Manager, Network Simulator, Request Comparator, and Activity Monitor with XSS-safe DOM rendering.
+  - Added `npx mock-replay-harness studio` CLI command and opt-in Vite plugin `devtools: true` middleware (`/__mock_replay/devtools`).
+  - Added origin-validated browser `window.postMessage` bridge (`installDevToolsBridge` in `mock-replay-harness/browser`, auto-installed when `installHarness({ devtools: true })`).
+- **Manifest V3 Chrome Extension (`extensions/chrome/`, mirrored to `dist/chrome-extension/`)**:
+  - Built least-privilege Manifest V3 extension (`permissions: ["activeTab", "storage"]`, localhost-only content scripts, strict MV3 CSP, zero `host_permissions`).
+  - Implemented MV3 suspension-resilient service worker (`background.js` with `chrome.storage.session`), origin-validated content script bridge (`content.js`), quick-control Popup (`popup.html`/`popup.js`), and dedicated **`Mock Replay Harness`** Chrome DevTools panel (`devtools.js` + `panel.html`/`panel.js`) delivering all 8 visual views.
+- **Documentation & Examples**:
+  - Added dedicated guides: [`docs/CHAOS_ENGINE.md`](./docs/CHAOS_ENGINE.md), [`docs/DEVTOOLS_STUDIO.md`](./docs/DEVTOOLS_STUDIO.md), [`docs/CHROME_EXTENSION.md`](./docs/CHROME_EXTENSION.md), and [`docs/SECURITY.md`](./docs/SECURITY.md).
+  - Added practical examples: [`examples/chaos-engineering/`](./examples/chaos-engineering/README.md), [`examples/devtools-studio/`](./examples/devtools-studio/README.md), and [`examples/react-app/`](./examples/react-app/README.md).
+
+### Changed
+
+- Added dual ESM & CommonJS subpath export for `mock-replay-harness/devtools` (`package.json`, `scripts/verify-package.mjs`) and bundled `dist/chrome-extension/` during `npm run build` (`scripts/build.mjs`), preserving zero runtime dependencies and 100% browser-safe `mock-replay-harness/browser` bundling.
+
 ## [4.1.2] - 2026-12-23
 
 **Release Identity:** Automated Testing Ecosystem (Vitest & Playwright E2E), First-Class Strict Mode, Pure Node.js Environment Support & CI/CD Readiness

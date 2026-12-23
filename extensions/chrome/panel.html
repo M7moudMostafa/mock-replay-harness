@@ -1,0 +1,404 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Mock Replay Harness — Chrome DevTools Panel</title>
+    <link rel="stylesheet" href="panel.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-dot" id="mrh-conn-dot"></span>
+        <div>
+          <h1>Mock Replay Harness</h1>
+          <p class="subtitle" id="mrh-app-subtitle">Chrome DevTools Panel</p>
+        </div>
+      </div>
+      <div class="topbar-controls">
+        <span id="mrh-conn-badge" class="badge badge-neutral">Connecting...</span>
+        <label class="inline-control">
+          <span>Mode</span>
+          <select id="mrh-mode-select" aria-label="Operating mode">
+            <option value="replay">replay</option>
+            <option value="record">record</option>
+            <option value="auto">auto</option>
+            <option value="passthrough">passthrough</option>
+            <option value="strict">strict</option>
+          </select>
+        </label>
+        <label class="toggle-chip">
+          <input id="mrh-chaos-toggle" type="checkbox" />
+          <span>Chaos</span>
+        </label>
+        <span id="mrh-profile-badge" class="badge badge-info">Network: online</span>
+        <button id="mrh-refresh-btn" type="button" class="btn btn-secondary">Refresh</button>
+      </div>
+    </header>
+
+    <div class="layout">
+      <nav class="sidebar" aria-label="DevTools Views">
+        <button type="button" class="nav-btn active" data-view="dashboard">Dashboard</button>
+        <button type="button" class="nav-btn" data-view="recordings">Recordings Explorer</button>
+        <button type="button" class="nav-btn" data-view="inspector">
+          Request / Response Inspector
+        </button>
+        <button type="button" class="nav-btn" data-view="editor">Live Response Editor</button>
+        <button type="button" class="nav-btn" data-view="chaos">Chaos Scenario Manager</button>
+        <button type="button" class="nav-btn" data-view="network">Network Simulator</button>
+        <button type="button" class="nav-btn" data-view="comparator">Request Comparator</button>
+        <button type="button" class="nav-btn" data-view="activity">Activity Monitor</button>
+      </nav>
+
+      <main class="workspace">
+        <div id="mrh-toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+        <section id="view-dashboard" class="view active">
+          <h2>Dashboard</h2>
+          <div class="kpi-grid" id="dashboard-kpis"></div>
+          <div class="card">
+            <div class="card-header">
+              <h3>Recent Activity</h3>
+              <button type="button" class="btn btn-secondary btn-sm" id="dash-open-activity">
+                View All
+              </button>
+            </div>
+            <div id="dashboard-recent" class="table-wrap"></div>
+          </div>
+        </section>
+
+        <section id="view-recordings" class="view">
+          <div class="view-header">
+            <h2>Recordings Explorer</h2>
+            <div class="actions">
+              <button type="button" class="btn btn-secondary" id="rec-export-btn">
+                Export JSON
+              </button>
+              <button type="button" class="btn btn-secondary" id="rec-import-toggle">
+                Import JSON
+              </button>
+            </div>
+          </div>
+          <div id="rec-import-panel" class="card hidden">
+            <h3>Import Recordings</h3>
+            <textarea
+              id="rec-import-json"
+              rows="5"
+              placeholder='{"schemaVersion": 1, "fixtures": []}'
+            ></textarea>
+            <div class="actions">
+              <button type="button" class="btn btn-primary" id="rec-import-submit">Import</button>
+              <button type="button" class="btn btn-secondary" id="rec-import-cancel">Cancel</button>
+            </div>
+          </div>
+          <div class="filter-bar">
+            <input id="rec-search" type="search" placeholder="Search URL, method, signature..." />
+            <select id="rec-method" aria-label="Filter by method">
+              <option value="">All Methods</option>
+              <option value="GET">GET</option>
+              <option value="POST">POST</option>
+              <option value="PUT">PUT</option>
+              <option value="PATCH">PATCH</option>
+              <option value="DELETE">DELETE</option>
+            </select>
+            <select id="rec-protocol" aria-label="Filter by protocol">
+              <option value="">All Protocols</option>
+              <option value="rest">REST</option>
+              <option value="jsonrpc">JSON-RPC</option>
+              <option value="graphql">GraphQL</option>
+              <option value="custom">Custom</option>
+            </select>
+            <input id="rec-status" type="number" min="100" max="599" placeholder="Status" />
+            <button type="button" class="btn btn-primary" id="rec-filter-btn">Filter</button>
+          </div>
+          <div class="card">
+            <div id="recordings-table" class="table-wrap"></div>
+          </div>
+          <div class="card">
+            <h3>Real-Time Sessions</h3>
+            <div id="realtime-table" class="table-wrap"></div>
+          </div>
+        </section>
+
+        <section id="view-inspector" class="view">
+          <div class="view-header">
+            <h2>Request / Response Inspector</h2>
+            <div class="actions">
+              <button type="button" class="btn btn-primary" id="insp-edit-btn">
+                Open in Live Editor
+              </button>
+              <button type="button" class="btn btn-secondary" id="insp-compare-btn">
+                Compare Original vs Effective
+              </button>
+            </div>
+          </div>
+          <div id="inspector-content" class="card">
+            <p class="muted">
+              Select a recording in Recordings Explorer to inspect request and response details.
+            </p>
+          </div>
+        </section>
+
+        <section id="view-editor" class="view">
+          <div class="view-header">
+            <h2>Live Response Editor</h2>
+            <div class="actions">
+              <button type="button" class="btn btn-secondary" id="ed-preview-btn">
+                Preview Diff
+              </button>
+              <button type="button" class="btn btn-primary" id="ed-apply-btn">
+                Apply Live Override
+              </button>
+              <button type="button" class="btn btn-secondary" id="ed-restore-btn">
+                Restore Original
+              </button>
+              <button type="button" class="btn btn-danger" id="ed-save-perm-btn">
+                Save Permanently
+              </button>
+            </div>
+          </div>
+          <div class="card form-grid">
+            <label class="full-width">
+              <span>Target Recording</span>
+              <select id="ed-recording-select"></select>
+            </label>
+            <label>
+              <span>HTTP Status Code</span>
+              <input id="ed-status" type="number" min="100" max="599" value="200" />
+            </label>
+            <label>
+              <span>Status Text</span>
+              <input id="ed-status-text" type="text" value="OK" />
+            </label>
+            <label class="full-width">
+              <span>Response Headers (JSON Object)</span>
+              <textarea id="ed-headers" rows="3">{}</textarea>
+            </label>
+            <label class="full-width">
+              <span
+                >Response Body (JSON or Text)
+                <span id="ed-json-status" class="badge badge-ok">Valid JSON</span></span
+              >
+              <textarea id="ed-body" rows="8">{}</textarea>
+            </label>
+          </div>
+          <div id="ed-preview-box" class="card hidden">
+            <h3>Modification Preview</h3>
+            <div id="ed-preview-diff"></div>
+          </div>
+        </section>
+
+        <section id="view-chaos" class="view">
+          <div class="view-header">
+            <h2>Chaos Scenario Manager</h2>
+            <div class="actions">
+              <label class="inline-control">
+                <span>Seed</span>
+                <input id="chaos-seed-input" type="text" placeholder="deterministic-seed" />
+              </label>
+              <button type="button" class="btn btn-secondary" id="chaos-seed-apply">
+                Set Seed
+              </button>
+              <button type="button" class="btn btn-secondary" id="chaos-reset-btn">
+                Reset Chaos
+              </button>
+            </div>
+          </div>
+          <form id="chaos-form" class="card form-grid">
+            <h3 class="full-width">Create / Update Chaos Scenario</h3>
+            <input type="hidden" id="ch-id" />
+            <label>
+              <span>Scenario Name *</span>
+              <input id="ch-name" type="text" required placeholder="orders-503" />
+            </label>
+            <label>
+              <span>Description</span>
+              <input id="ch-desc" type="text" placeholder="Simulate outage" />
+            </label>
+            <label>
+              <span>URL Pattern</span>
+              <input id="ch-url" type="text" placeholder="/api/orders" />
+            </label>
+            <label>
+              <span>Methods (comma-separated)</span>
+              <input id="ch-methods" type="text" placeholder="GET, POST" />
+            </label>
+            <label>
+              <span>Fault Type</span>
+              <select id="ch-fault-type">
+                <option value="http-error">http-error</option>
+                <option value="network-failure">network-failure</option>
+                <option value="malformed-response">malformed-response</option>
+                <option value="latency">latency</option>
+              </select>
+            </label>
+            <label>
+              <span>Probability (0–1)</span>
+              <input id="ch-prob" type="number" step="0.05" min="0" max="1" value="1" />
+            </label>
+            <label>
+              <span>Priority</span>
+              <input id="ch-priority" type="number" value="10" />
+            </label>
+            <label>
+              <span>HTTP Error Status</span>
+              <select id="ch-http-status">
+                <option value="400">400 Bad Request</option>
+                <option value="401">401 Unauthorized</option>
+                <option value="403">403 Forbidden</option>
+                <option value="404">404 Not Found</option>
+                <option value="408">408 Request Timeout</option>
+                <option value="429">429 Too Many Requests</option>
+                <option value="500">500 Internal Server Error</option>
+                <option value="502">502 Bad Gateway</option>
+                <option value="503" selected>503 Service Unavailable</option>
+                <option value="504">504 Gateway Timeout</option>
+              </select>
+            </label>
+            <label>
+              <span>Network Failure Type</span>
+              <select id="ch-net-failure">
+                <option value="disconnect">disconnect</option>
+                <option value="connection-reset">connection-reset</option>
+                <option value="abort">abort</option>
+                <option value="timeout">timeout</option>
+                <option value="intermittent">intermittent</option>
+                <option value="dns-failure">dns-failure</option>
+                <option value="random-network">random-network</option>
+              </select>
+            </label>
+            <label>
+              <span>Malformed Response Type</span>
+              <select id="ch-malformed">
+                <option value="invalid-json">invalid-json</option>
+                <option value="empty">empty</option>
+                <option value="truncated">truncated</option>
+                <option value="missing-fields">missing-fields</option>
+                <option value="wrong-types">wrong-types</option>
+                <option value="unexpected-structure">unexpected-structure</option>
+                <option value="invalid-headers">invalid-headers</option>
+                <option value="unexpected-content-type">unexpected-content-type</option>
+              </select>
+            </label>
+            <label>
+              <span>Latency ms</span>
+              <input id="ch-latency" type="number" min="0" value="500" />
+            </label>
+            <div class="full-width actions">
+              <button type="submit" class="btn btn-primary">Save &amp; Activate Scenario</button>
+            </div>
+          </form>
+          <div class="card">
+            <h3>Configured Scenarios</h3>
+            <div id="chaos-scenarios-list" class="table-wrap"></div>
+          </div>
+        </section>
+
+        <section id="view-network" class="view">
+          <h2>Network Simulator</h2>
+          <div class="card">
+            <h3>Predefined Profiles</h3>
+            <div id="net-presets" class="preset-grid"></div>
+          </div>
+          <div class="card">
+            <h3>Active Network Conditions</h3>
+            <div id="net-active-summary" class="kpi-grid"></div>
+          </div>
+          <form id="net-custom-form" class="card form-grid">
+            <h3 class="full-width">Custom Network Profile</h3>
+            <label
+              ><span>Request Latency (ms)</span
+              ><input id="net-req-lat" type="number" min="0" value="0"
+            /></label>
+            <label
+              ><span>Response Latency (ms)</span
+              ><input id="net-res-lat" type="number" min="0" value="0"
+            /></label>
+            <label
+              ><span>Jitter (ms)</span><input id="net-jitter" type="number" min="0" value="0"
+            /></label>
+            <label
+              ><span>Timeout (ms)</span
+              ><input id="net-timeout" type="number" min="1" placeholder="None"
+            /></label>
+            <label
+              ><span>Bandwidth (kbps)</span
+              ><input id="net-bw" type="number" min="1" placeholder="Unlimited"
+            /></label>
+            <label class="toggle-chip"
+              ><input id="net-offline" type="checkbox" /><span>Offline</span></label
+            >
+            <div class="full-width actions">
+              <button type="submit" class="btn btn-primary">Apply Custom Profile</button>
+            </div>
+          </form>
+        </section>
+
+        <section id="view-comparator" class="view">
+          <h2>Request &amp; Response Comparator</h2>
+          <div class="card form-grid">
+            <label>
+              <span>Comparison Mode</span>
+              <select id="cmp-mode">
+                <option value="override">Recording Original vs Live Override</option>
+                <option value="responses">Custom Responses JSON</option>
+                <option value="requests">Custom Requests JSON</option>
+              </select>
+            </label>
+            <label>
+              <span>Recording</span>
+              <select id="cmp-recording-select"></select>
+            </label>
+            <label class="full-width"
+              ><span>Original / Expected JSON</span><textarea id="cmp-left" rows="5">{}</textarea>
+            </label>
+            <label class="full-width"
+              ><span>Actual / Modified JSON</span><textarea id="cmp-right" rows="5">{}</textarea>
+            </label>
+            <div class="full-width actions">
+              <button type="button" class="btn btn-primary" id="cmp-run-btn">
+                Compare Differences
+              </button>
+            </div>
+          </div>
+          <div class="card">
+            <h3>Diff Result</h3>
+            <div id="cmp-summary" class="diff-summary"></div>
+            <div id="cmp-result" class="table-wrap"></div>
+          </div>
+        </section>
+
+        <section id="view-activity" class="view">
+          <div class="view-header">
+            <h2>Activity Monitor</h2>
+            <button type="button" class="btn btn-secondary" id="act-clear-btn">Clear Log</button>
+          </div>
+          <div class="filter-bar">
+            <input id="act-search" type="search" placeholder="Filter URL, scenario, error..." />
+            <select id="act-kind" aria-label="Filter kind">
+              <option value="">All Kinds</option>
+              <option value="replay">replay</option>
+              <option value="record">record</option>
+              <option value="miss">miss</option>
+              <option value="chaos">chaos</option>
+              <option value="strict-violation">strict-violation</option>
+              <option value="override">override</option>
+            </select>
+            <label class="toggle-chip"
+              ><input id="act-chaos-only" type="checkbox" /><span>Chaos Only</span></label
+            >
+            <label class="toggle-chip"
+              ><input id="act-errors-only" type="checkbox" /><span>Errors Only</span></label
+            >
+            <button type="button" class="btn btn-primary" id="act-filter-btn">Filter</button>
+          </div>
+          <div class="card">
+            <div id="activity-table" class="table-wrap"></div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <script src="panel.js"></script>
+  </body>
+</html>

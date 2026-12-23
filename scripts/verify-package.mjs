@@ -57,6 +57,7 @@ async function main() {
     "vite/index",
     "vitest/index",
     "playwright/index",
+    "devtools/index",
     "cli"
   ];
   for (const formatDir of ["esm", "cjs"]) {
@@ -76,8 +77,20 @@ async function main() {
   // 3. Verify all ESM and CommonJS entry points load cleanly with expected public APIs
   const mainExports = [
     "MockReplayEngine",
+    "MockReplayChaosError",
     "MockReplayStrictError",
     "MockReplayAssertionError",
+    "ChaosEngine",
+    "SeededRandom",
+    "LiveOverrideStore",
+    "ActivityMonitor",
+    "compareJsonValues",
+    "compareRequests",
+    "compareResponses",
+    "createDevToolsController",
+    "startDevToolsStudio",
+    "renderDevToolsStudioHtml",
+    "installDevToolsBridge",
     "FixtureStore",
     "installHarness",
     "installFetchHarness",
@@ -121,6 +134,9 @@ async function main() {
   const playwrightEsm = await import(
     pathToFileURL(path.join(ROOT, "dist/esm/playwright/index.js")).href
   );
+  const devtoolsEsm = await import(
+    pathToFileURL(path.join(ROOT, "dist/esm/devtools/index.js")).href
+  );
 
   const mainCjs = requireCjs(path.join(ROOT, "dist/cjs/index.js"));
   const coreCjs = requireCjs(path.join(ROOT, "dist/cjs/core/index.js"));
@@ -129,6 +145,7 @@ async function main() {
   const viteCjs = requireCjs(path.join(ROOT, "dist/cjs/vite/index.js"));
   const vitestCjs = requireCjs(path.join(ROOT, "dist/cjs/vitest/index.js"));
   const playwrightCjs = requireCjs(path.join(ROOT, "dist/cjs/playwright/index.js"));
+  const devtoolsCjs = requireCjs(path.join(ROOT, "dist/cjs/devtools/index.js"));
 
   for (const name of mainExports) {
     assert(typeof mainEsm[name] === "function", `Main ESM export missing "${name}"`);
@@ -199,7 +216,65 @@ async function main() {
     assert(typeof playwrightEsm[name] === "function", `Playwright ESM export missing "${name}"`);
     assert(typeof playwrightCjs[name] === "function", `Playwright CJS export missing "${name}"`);
   }
+  for (const name of [
+    "startDevToolsStudio",
+    "renderDevToolsStudioHtml",
+    "renderDevToolsStudioCss",
+    "renderDevToolsStudioScript",
+    "createDevToolsController",
+    "compareJsonValues",
+    "compareRequests",
+    "compareResponses",
+    "LiveOverrideStore",
+    "ActivityMonitor"
+  ]) {
+    assert(typeof devtoolsEsm[name] === "function", `DevTools ESM export missing "${name}"`);
+    assert(typeof devtoolsCjs[name] === "function", `DevTools CJS export missing "${name}"`);
+  }
   console.log("  ✓ All ESM and CommonJS package exports resolved and verified");
+
+  // 3b. Verify Chrome Extension MV3 bundle and least-privilege manifest
+  const extDir = path.join(ROOT, "dist", "chrome-extension");
+  const manifestPath = path.join(extDir, "manifest.json");
+  assert(fs.existsSync(manifestPath), "Missing dist/chrome-extension/manifest.json");
+  const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf-8"));
+  assert(manifest.manifest_version === 3, "Chrome Extension must use Manifest V3");
+  assert(
+    manifest.version === pkg.version,
+    `Chrome Extension version (${manifest.version}) must match package.json (${pkg.version})`
+  );
+  assert(
+    !manifest.host_permissions || manifest.host_permissions.length === 0,
+    "Chrome Extension must not request unrestricted host_permissions"
+  );
+  for (const perm of manifest.permissions || []) {
+    assert(
+      perm === "activeTab" || perm === "storage",
+      `Unexpected Chrome Extension permission "${perm}"`
+    );
+  }
+  for (const extFile of [
+    "background.js",
+    "content.js",
+    "popup.html",
+    "popup.css",
+    "popup.js",
+    "devtools.html",
+    "devtools.js",
+    "panel.html",
+    "panel.css",
+    "panel.js",
+    "icons/icon-16.png",
+    "icons/icon-32.png",
+    "icons/icon-48.png",
+    "icons/icon-128.png"
+  ]) {
+    assert(
+      fs.existsSync(path.join(extDir, extFile)),
+      `Missing Chrome Extension asset: dist/chrome-extension/${extFile}`
+    );
+  }
+  console.log("  ✓ Manifest V3 Chrome Extension validated (least-privilege permissions & assets)");
 
   // 4. Verify browser entry bundles cleanly for `--platform=browser` with zero Node built-ins
   const esbuildBin = path.join(ROOT, "node_modules", ".bin", "esbuild");
@@ -281,11 +356,17 @@ async function main() {
     "dist/esm/vitest/index.d.ts",
     "dist/esm/playwright/index.js",
     "dist/esm/playwright/index.d.ts",
+    "dist/esm/devtools/index.js",
+    "dist/esm/devtools/index.d.ts",
+    "dist/esm/core/chaos/engine.js",
+    "dist/esm/core/devtools/protocol.js",
+    "dist/chrome-extension/manifest.json",
     "dist/cjs/package.json",
     "dist/cjs/index.js",
     "dist/cjs/index.d.ts",
     "dist/cjs/vitest/index.js",
-    "dist/cjs/playwright/index.js"
+    "dist/cjs/playwright/index.js",
+    "dist/cjs/devtools/index.js"
   ]) {
     assert(packedFiles.includes(required), `npm pack missing required file: ${required}`);
   }

@@ -9,16 +9,18 @@ import { EventEmitter } from "node:events";
 import http, { type ClientRequest, type IncomingMessage, type RequestOptions } from "node:http";
 import https from "node:https";
 import { Readable } from "node:stream";
+import type { ChaosHttpDecision } from "../core/chaos/engine.js";
 import { MockReplayEngine } from "../core/engine.js";
 import { normalizeHeaders } from "../core/sanitizer.js";
 import { parseStructuredBody } from "../core/shared.js";
 import { buildMissStrictViolation, buildPassthroughBlockedViolation } from "../core/strict.js";
 import {
+  MockReplayChaosError,
   MockReplayMissError,
   MockReplaySequenceExhaustedError,
   MockReplayStrictError,
-  type FixtureEntry,
   type MockReplayEngineOptions,
+  type RecordedResponse,
   type RequestInput
 } from "../core/types.js";
 
@@ -131,51 +133,66 @@ export function parseNodeHttpArgs(
   };
 }
 
-function serializeReplayBody(entry: FixtureEntry): {
+function serializeReplayResponseBody(
+  response: RecordedResponse,
+  includeHitHeader = true,
+  preserveInvalidHeaders = false
+): {
   buffer: Buffer;
   headers: Record<string, string>;
 } {
-  const status = entry.response.status || 200;
+  const status = response.status || 200;
   const headers: Record<string, string> = {};
-  for (const [k, v] of Object.entries(entry.response.headers)) {
+  for (const [k, v] of Object.entries(response.headers)) {
     const lower = k.toLowerCase();
     if (
-      lower !== "content-length" &&
-      lower !== "content-encoding" &&
-      lower !== "transfer-encoding"
+      preserveInvalidHeaders ||
+      (lower !== "content-length" && lower !== "content-encoding" && lower !== "transfer-encoding")
     ) {
       headers[lower] = v;
     }
   }
-  headers["x-mock-replay-harness"] = "hit";
+  if (includeHitHeader) {
+    headers["x-mock-replay-harness"] = "hit";
+  }
 
   if (NULL_BODY_STATUSES.has(status)) {
     return { buffer: Buffer.alloc(0), headers };
   }
 
-  const rawBody = entry.response.body;
+  const rawBody = response.body;
   let text: string;
   if (rawBody === null || rawBody === undefined) {
     text = "";
   } else if (typeof rawBody === "string") {
     text = rawBody;
     if (!headers["content-type"]) {
-      headers["content-type"] = entry.response.contentType || "text/plain; charset=utf-8";
+      headers["content-type"] = response.contentType || "text/plain; charset=utf-8";
     }
   } else {
     text = JSON.stringify(rawBody);
     if (!headers["content-type"]) {
-      headers["content-type"] = entry.response.contentType || "application/json";
+      headers["content-type"] = response.contentType || "application/json";
     }
   }
 
   const buffer = Buffer.from(text, "utf-8");
-  headers["content-length"] = String(buffer.byteLength);
+  if (!preserveInvalidHeaders) {
+    headers["content-length"] = String(buffer.byteLength);
+  }
   return { buffer, headers };
 }
 
-function createMockIncomingMessage(entry: FixtureEntry): IncomingMessage {
-  const { buffer, headers } = serializeReplayBody(entry);
+function createMockIncomingMessageFromResponse(
+  response: RecordedResponse,
+  includeHitHeader = true,
+  preserveInvalidHeaders = false
+): IncomingMessage {
+  const { buffer, headers } = serializeReplayResponseBody(
+    response,
+    includeHitHeader,
+    preserveInvalidHeaders
+  );
   const stream = Readable.from(buffer.byteLength > 0 ? [buffer] : []);
 
   const rawHeaders: string[] = [];
@@ -191,8 +208,8 @@ function createMockIncomingMessage(entry: FixtureEntry): IncomingMessage {
     httpVersion: string;
     complete: boolean;
   };
-  msg.statusCode = entry.response.status || 200;
-  msg.statusMessage = entry.response.statusText || "";
+  msg.statusCode = response.status || 200;
+  msg.statusMessage = response.statusText || "";
   msg.headers = headers;
   msg.rawHeaders = rawHeaders;
   msg.httpVersion = "1.1";
@@ -339,15 +356,39 @@ export function installNodeHttpHarness(
       reqEmitter.once("response", parsed.callback);
     }
 
-    const emitAsyncError = (err: Error): void => {
+    const emitAsyncError = (err: Error, delayMs = 0): void => {
       pendingTimer = trackTimer(() => {
         pendingTimer = null;
         reqEmitter.emit("error", err);
         reqEmitter.emit("close");
-      }, 0);
+      }, delayMs);
     };
 
-    const forwardLive = (shouldRecord: boolean, reqDetails: RequestInput): void => {
+    const emitMockResponse = (
+      response: RecordedResponse,
+      includeHitHeader: boolean,
+      delayMs: number,
+      preserveInvalidHeaders = false
+    ): void => {
+      pendingTimer = trackTimer(() => {
+        pendingTimer = null;
+        const mockRes = createMockIncomingMessageFromResponse(
+          response,
+          includeHitHeader,
+          preserveInvalidHeaders
+        );
+        writableFinished = true;
+        reqEmitter.emit("finish");
+        reqEmitter.emit("response", mockRes);
+        reqEmitter.emit("close");
+      }, delayMs);
+    };
+
+    const forwardLive = (
+      shouldRecord: boolean,
+      reqDetails: RequestInput,
+      chaosDecision?: ChaosHttpDecision
+    ): void => {
       const startTime = Date.now();
       const origFn = (
         parsed.protocol === "https:" ? originalHttpsRequest : originalHttpRequest
@@ -358,8 +399,76 @@ export function installNodeHttpHarness(
         headers: { ...headers }
       };
 
+      const needsResponseChaos = Boolean(
+        chaosDecision?.applied &&
+        (chaosDecision.malformed ||
+          chaosDecision.responseDelayMs > 0 ||
+          chaosDecision.bandwidthBytesPerSec !== null ||
+          chaosDecision.timeoutMs !== null)
+      );
+
       const live = origFn(forwardOpts, (realRes) => {
-        if (destroyed) return;
+        if (needsResponseChaos && chaosDecision) {
+          const resChunks: Buffer[] = [];
+          realRes.on("data", (chunk: Buffer | string) => {
+            resChunks.push(Buffer.from(chunk));
+          });
+          realRes.on("end", () => {
+            const durationMs = Date.now() - startTime;
+            const status = realRes.statusCode!;
+            const responseHeaders = normalizeHeaders(realRes.headers);
+            const contentType = responseHeaders["content-type"] || "";
+            const text = NULL_BODY_STATUSES.has(status)
+              ? ""
+              : Buffer.concat(resChunks).toString("utf-8");
+            const cleanRecorded: RecordedResponse = {
+              status,
+              statusText: String(realRes.statusMessage),
+              headers: responseHeaders,
+              body: NULL_BODY_STATUSES.has(status) ? null : parseStructuredBody(text),
+              contentType: contentType || undefined
+            };
+
+            const finalize = (): void => {
+              const afterChaos = engine.chaos.applyHttpResponseChaos(cleanRecorded, chaosDecision);
+              if (afterChaos.timedOut) {
+                emitAsyncError(
+                  new MockReplayChaosError(
+                    `Simulated response timeout exceeded for ${parsed.method} ${parsed.url}`,
+                    {
+                      faultType: "timeout",
+                      failureCode: "ETIMEDOUT",
+                      scenarioName: chaosDecision.scenarioName,
+                      url: parsed.url,
+                      method: parsed.method
+                    }
+                  ),
+                  afterChaos.extraDelayMs
+                );
+                return;
+              }
+              emitMockResponse(
+                afterChaos.response,
+                false,
+                afterChaos.extraDelayMs,
+                chaosDecision.malformed?.type === "invalid-headers"
+              );
+            };
+
+            if (shouldRecord) {
+              void engine
+                .record(reqDetails, cleanRecorded, durationMs)
+                .catch((err: Error) => {
+                  engine.logger.warn(`Failed to record Node HTTP response: ${err.message}`);
+                })
+                .finally(finalize);
+            } else {
+              finalize();
+            }
+          });
+          return;
+        }
+
         const deliveredRes = shouldRecord
           ? createRecordingProxyMessage(realRes, reqDetails, engine, startTime)
           : realRes;
@@ -375,7 +484,9 @@ export function installNodeHttpHarness(
         }
       });
       live.on("close", () => {
-        reqEmitter.emit("close");
+        if (!needsResponseChaos) {
+          reqEmitter.emit("close");
+        }
       });
 
       for (const chunk of chunks) {
@@ -465,118 +576,165 @@ export function installNodeHttpHarness(
           body: parseStructuredBody(rawBodyStr)
         };
 
-        if (engine.isPassthroughMode()) {
-          engine.notifyPassthrough({ method: parsed.method, url: parsed.url });
-          forwardLive(false, reqDetails);
-          return clientReq as unknown as ClientRequest;
-        }
+        const chaosDecision = engine.evaluateHttpChaos(reqDetails);
 
-        if (!engine.shouldIntercept(parsed.url)) {
-          if (engine.isStrictMode() && engine.strictConfig.blockPassthrough) {
-            const violation = engine.recordStrictViolation(
-              buildPassthroughBlockedViolation(
-                { method: parsed.method, url: parsed.url },
-                engine.resolveSessionId(reqDetails),
-                engine.resolveScenario(reqDetails)
-              )
-            );
-            emitAsyncError(new MockReplayStrictError(violation));
-            return clientReq as unknown as ClientRequest;
-          }
-          engine.notifyPassthrough({ method: parsed.method, url: parsed.url });
-          forwardLive(false, reqDetails);
-          return clientReq as unknown as ClientRequest;
-        }
-
-        const mode = engine.getMode();
-        if (mode === "replay" || mode === "strict" || mode === "auto") {
-          const matchResult = engine.findMatch(reqDetails);
-          const { signature, entry } = matchResult;
-
-          if (entry) {
-            if (engine.isStrictMode()) {
-              const strictViolation = engine.validateStrictMatch(reqDetails, entry, {
-                sessionId: matchResult.sessionId,
-                scenario: matchResult.scenario
-              });
-              if (strictViolation) {
-                const recorded = engine.recordStrictViolation(strictViolation);
-                emitAsyncError(new MockReplayStrictError(recorded));
-                return clientReq as unknown as ClientRequest;
-              }
+        const dispatchAfterRequestChaos = (): void => {
+          if (chaosDecision.applied) {
+            if (chaosDecision.networkError) {
+              emitAsyncError(chaosDecision.networkError);
+              return;
             }
-
-            engine.notifyHit(entry, {
-              sessionId: matchResult.sessionId,
-              sequenceIndex: matchResult.sequenceIndex,
-              occurrence: matchResult.occurrence,
-              exhausted: matchResult.exhausted,
-              fallback: matchResult.fallback,
-              protocol: matchResult.protocol,
-              label: matchResult.label,
-              method: parsed.method,
-              url: parsed.url
-            });
-
-            pendingTimer = trackTimer(
-              () => {
-                pendingTimer = null;
-                const mockRes = createMockIncomingMessage(entry);
-                writableFinished = true;
-                reqEmitter.emit("finish");
-                reqEmitter.emit("response", mockRes);
-                reqEmitter.emit("close");
-              },
-              Math.max(0, engine.replayDelayMs)
-            );
-
-            return clientReq as unknown as ClientRequest;
+            if (chaosDecision.httpErrorResponse) {
+              emitMockResponse(chaosDecision.httpErrorResponse, false, 0);
+              return;
+            }
           }
 
-          if (engine.isReplayOnlyMode()) {
-            engine.notifyMiss(signature, reqDetails, {
-              sessionId: matchResult.sessionId,
-              occurrence: matchResult.occurrence,
-              exhausted: matchResult.exhausted,
-              total: matchResult.total,
-              protocol: matchResult.protocol,
-              label: matchResult.label,
-              diagnostics: matchResult.diagnostics
-            });
+          if (engine.isPassthroughMode()) {
+            engine.notifyPassthrough({ method: parsed.method, url: parsed.url });
+            forwardLive(false, reqDetails, chaosDecision);
+            return;
+          }
 
-            const shouldFailStrict =
-              engine.isStrictMode() &&
-              (matchResult.exhausted
-                ? engine.strictConfig.failOnSequenceExhausted
-                : engine.strictConfig.failOnMissing);
-            if (shouldFailStrict) {
+          if (!engine.shouldIntercept(parsed.url)) {
+            if (engine.isStrictMode() && engine.strictConfig.blockPassthrough) {
               const violation = engine.recordStrictViolation(
-                buildMissStrictViolation(reqDetails, matchResult)
+                buildPassthroughBlockedViolation(
+                  { method: parsed.method, url: parsed.url },
+                  engine.resolveSessionId(reqDetails),
+                  engine.resolveScenario(reqDetails)
+                )
               );
               emitAsyncError(new MockReplayStrictError(violation));
-              return clientReq as unknown as ClientRequest;
+              return;
+            }
+            engine.notifyPassthrough({ method: parsed.method, url: parsed.url });
+            forwardLive(false, reqDetails, chaosDecision);
+            return;
+          }
+
+          const mode = engine.getMode();
+          if (mode === "replay" || mode === "strict" || mode === "auto") {
+            const matchResult = engine.findMatch(reqDetails);
+            const { signature, entry } = matchResult;
+
+            if (entry) {
+              if (engine.isStrictMode()) {
+                const strictViolation = engine.validateStrictMatch(reqDetails, entry, {
+                  sessionId: matchResult.sessionId,
+                  scenario: matchResult.scenario
+                });
+                if (strictViolation) {
+                  const recorded = engine.recordStrictViolation(strictViolation);
+                  emitAsyncError(new MockReplayStrictError(recorded));
+                  return;
+                }
+              }
+
+              engine.notifyHit(entry, {
+                sessionId: matchResult.sessionId,
+                sequenceIndex: matchResult.sequenceIndex,
+                occurrence: matchResult.occurrence,
+                exhausted: matchResult.exhausted,
+                fallback: matchResult.fallback,
+                protocol: matchResult.protocol,
+                label: matchResult.label,
+                method: parsed.method,
+                url: parsed.url
+              });
+
+              let finalResponse = entry.response;
+              let totalDelayMs = Math.max(0, engine.replayDelayMs);
+              if (chaosDecision.applied) {
+                const afterChaos = engine.chaos.applyHttpResponseChaos(
+                  entry.response,
+                  chaosDecision
+                );
+                finalResponse = afterChaos.response;
+                totalDelayMs += afterChaos.extraDelayMs;
+                if (afterChaos.timedOut) {
+                  emitAsyncError(
+                    new MockReplayChaosError(
+                      `Simulated response timeout exceeded for ${parsed.method} ${parsed.url}`,
+                      {
+                        faultType: "timeout",
+                        failureCode: "ETIMEDOUT",
+                        scenarioName: chaosDecision.scenarioName,
+                        url: parsed.url,
+                        method: parsed.method,
+                        protocol: matchResult.protocol
+                      }
+                    ),
+                    totalDelayMs
+                  );
+                  return;
+                }
+              }
+
+              emitMockResponse(
+                finalResponse,
+                true,
+                totalDelayMs,
+                chaosDecision.malformed?.type === "invalid-headers"
+              );
+              return;
             }
 
-            const err = matchResult.exhausted
-              ? new MockReplaySequenceExhaustedError(signature, parsed.method, parsed.url, {
-                  sessionId: matchResult.sessionId,
-                  occurrence: matchResult.occurrence,
-                  total: matchResult.total,
-                  protocol: matchResult.protocol,
-                  diagnostics: matchResult.diagnostics
-                })
-              : new MockReplayMissError(signature, parsed.method, parsed.url, {
-                  sessionId: matchResult.sessionId,
-                  occurrence: matchResult.occurrence,
-                  protocol: matchResult.protocol,
-                  diagnostics: matchResult.diagnostics
-                });
-            emitAsyncError(err);
-            return clientReq as unknown as ClientRequest;
+            if (engine.isReplayOnlyMode()) {
+              engine.notifyMiss(signature, reqDetails, {
+                sessionId: matchResult.sessionId,
+                occurrence: matchResult.occurrence,
+                exhausted: matchResult.exhausted,
+                total: matchResult.total,
+                protocol: matchResult.protocol,
+                label: matchResult.label,
+                diagnostics: matchResult.diagnostics
+              });
+
+              const shouldFailStrict =
+                engine.isStrictMode() &&
+                (matchResult.exhausted
+                  ? engine.strictConfig.failOnSequenceExhausted
+                  : engine.strictConfig.failOnMissing);
+              if (shouldFailStrict) {
+                const violation = engine.recordStrictViolation(
+                  buildMissStrictViolation(reqDetails, matchResult)
+                );
+                emitAsyncError(new MockReplayStrictError(violation));
+                return;
+              }
+
+              const err = matchResult.exhausted
+                ? new MockReplaySequenceExhaustedError(signature, parsed.method, parsed.url, {
+                    sessionId: matchResult.sessionId,
+                    occurrence: matchResult.occurrence,
+                    total: matchResult.total,
+                    protocol: matchResult.protocol,
+                    diagnostics: matchResult.diagnostics
+                  })
+                : new MockReplayMissError(signature, parsed.method, parsed.url, {
+                    sessionId: matchResult.sessionId,
+                    occurrence: matchResult.occurrence,
+                    protocol: matchResult.protocol,
+                    diagnostics: matchResult.diagnostics
+                  });
+              emitAsyncError(err);
+              return;
+            }
           }
+
+          forwardLive(true, reqDetails, chaosDecision);
+        };
+
+        if (chaosDecision.applied && chaosDecision.requestDelayMs > 0) {
+          pendingTimer = trackTimer(() => {
+            pendingTimer = null;
+            dispatchAfterRequestChaos();
+          }, chaosDecision.requestDelayMs);
+        } else {
+          dispatchAfterRequestChaos();
         }
 
-        forwardLive(true, reqDetails);
         return clientReq as unknown as ClientRequest;
       },
       abort(): void {
